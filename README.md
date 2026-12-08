@@ -19,6 +19,7 @@ No cloud, no account, works offline. One APK that tunes itself from a 2 GB budge
 ![Stars](https://img.shields.io/github/stars/Sherin-SEF-AI/Lyne-ADAS?style=social)
 
 [**Website**](https://sherin-sef-ai.github.io/Lyne-ADAS/) · [**Download APK**](https://github.com/Sherin-SEF-AI/Lyne-ADAS/releases/latest) · [**Architecture**](ARCHITECTURE.md) · [**Models**](models/README.md) · [**Validation**](VALIDATION.md) · [**Safety**](#safety-and-limitations)
+[中文说明](docs/zh-CN/README.zh-CN.md)
 
 <br>
 

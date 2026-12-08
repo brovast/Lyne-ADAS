@@ -97,3 +97,10 @@ Frame timestamps are the sensor exposure timestamps (true dt for rate estimates)
 PerfOverlay shows FPS/latency/backend/tier/drops/heap. ROVIX sidecar lands under the app's external
 files dir (`rovix/events-*.jsonl`). Logs: `adb logcat | grep Lyne/`.
 Unit tests (no device): `./gradlew :app:testDebugUnitTest` prints v1-vs-v2 accuracy figures.
+
+Release: pushing a `v*` tag runs `.github/workflows/release.yml` - it builds `:app:assembleRelease`
+and `:app:assembleDebug`, publishes a GitHub Release, and attaches the debug-signed APK whenever no
+signing secrets are configured (`LYNE_KEYSTORE_B64` / `LYNE_KEYSTORE_PASSWORD` / `LYNE_KEY_ALIAS` /
+`LYNE_KEY_PASSWORD` turn signing on). CI also runs the accuracy regression gate
+(`python tools/regression_check.py --selftest`); field baselines are archived with
+`python tools/dataset_ingest.py`.

@@ -1,0 +1,139 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  # Dispatch without inputs: pick the tag as the ref to rebuild and republish it.
+  workflow_dispatch:
+
+# One run per ref: a second trigger queues instead of racing the same Release upload.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    name: Build and publish installable APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;35.0.0 platform-tools"
+
+      - name: Set up Gradle (with cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      # Signing is optional in app/build.gradle.kts: with the four secrets the release APK is
+      # signed, without them it stays unsigned and the published package falls back to debug.
+      - name: Prepare release keystore (optional)
+        env:
+          LYNE_KEYSTORE_B64: ${{ secrets.LYNE_KEYSTORE_B64 }}
+          LYNE_KEYSTORE_PASSWORD: ${{ secrets.LYNE_KEYSTORE_PASSWORD }}
+          LYNE_KEY_ALIAS: ${{ secrets.LYNE_KEY_ALIAS }}
+          LYNE_KEY_PASSWORD: ${{ secrets.LYNE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # "${VAR:-}" so a missing secret (unset env) cannot trip "set -u".
+          if [ -z "${LYNE_KEYSTORE_B64:-}" ] || [ -z "${LYNE_KEYSTORE_PASSWORD:-}" ] || [ -z "${LYNE_KEY_ALIAS:-}" ] || [ -z "${LYNE_KEY_PASSWORD:-}" ]; then
+            echo "::notice::No signing secrets configured - the debug-signed APK will be published."
+            echo "SIGNED_RELEASE=false" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          KEYSTORE_FILE="${RUNNER_TEMP}/lyne-release.jks"
+          printf '%s' "${LYNE_KEYSTORE_B64}" | base64 --decode > "${KEYSTORE_FILE}"
+          {
+            echo "LYNE_KEYSTORE_FILE=${KEYSTORE_FILE}"
+            echo "LYNE_KEYSTORE_PASSWORD=${LYNE_KEYSTORE_PASSWORD}"
+            echo "LYNE_KEY_ALIAS=${LYNE_KEY_ALIAS}"
+            echo "LYNE_KEY_PASSWORD=${LYNE_KEY_PASSWORD}"
+          } >> "$GITHUB_ENV"
+          echo "SIGNED_RELEASE=true" >> "$GITHUB_ENV"
+
+      # Both variants are needed: assembleRelease only yields an installable APK when the
+      # signing config resolved, assembleDebug is the always-installable fallback.
+      - name: Build release and debug APKs
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease :app:assembleDebug
+
+      # Normalize to a single installable file: signed release APK when present, otherwise the
+      # debug APK. app-release-unsigned.apk is never copied, so it can never be published.
+      - name: Select installable APK
+        id: apk
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ -f "${RELEASE_APK}" ]; then
+            APK="dist/LyneADAS-${GITHUB_REF_NAME}-release.apk"
+            cp "${RELEASE_APK}" "${APK}"
+            echo "flavor=release" >> "$GITHUB_OUTPUT"
+          elif [ -f "${DEBUG_APK}" ]; then
+            APK="dist/LyneADAS-${GITHUB_REF_NAME}-debug.apk"
+            cp "${DEBUG_APK}" "${APK}"
+            echo "flavor=debug" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::No installable APK found (release APK unsigned and debug APK missing)."
+            exit 1
+          fi
+          echo "apk=${APK}" >> "$GITHUB_OUTPUT"
+          echo "file=$(basename "${APK}")" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            echo "::warning::Ref is not a tag - APKs are uploaded as artifacts, no Release is created."
+          fi
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          files: dist/*.apk
+          body: |
+            ## Lyne-ADAS ${{ github.ref_name }}
+
+            端侧 ADAS 演示应用（Android，minSdk 26 / targetSdk 36）。
+
+            ### 版本
+
+            Release tag：`${{ github.ref_name }}`；应用内 versionName / versionCode 由 `app/build.gradle.kts` 决定。
+
+            ### 本版包含 4 个端侧模型
+
+            - `object_yolov8n_int8.tflite` —— Tier A/B 目标检测（YOLOv8n，INT8）
+            - `object_yolov8n_nano_int8.tflite` —— Tier C 目标检测（更小的输入尺寸）
+            - `drivable_twinlite.tflite` —— Tier A/B 可行驶区域分割（绿毯 + LDW）
+            - `sign_mobilenetv3_int8.tflite` —— 交通标志分类（TSR）
+
+            ### 安装方式
+
+            ```bash
+            adb install -r ${{ steps.apk.outputs.file }}
+            ```
+
+            > 未配置签名密钥时附带的是 debug 签名包（包名 `com.lyne.adas.l1.debug`，debug 签名，可直接安装）；
+            > 配置了 `LYNE_KEYSTORE_B64` / `LYNE_KEYSTORE_PASSWORD` / `LYNE_KEY_ALIAS` / `LYNE_KEY_PASSWORD` 时附带的是 release 签名包（包名 `com.lyne.adas.l1`）。
+            > 本次附带：${{ steps.apk.outputs.flavor == 'debug' && 'debug 签名包' || 'release 签名包' }}。
+
+      # Keeps the APK reachable from the run page even if the Release step fails.
+      - name: Upload APK artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lyne-release-apk
+          path: dist/*.apk
+          if-no-files-found: warn
+          retention-days: 14

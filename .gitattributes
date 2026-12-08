@@ -1,0 +1,15 @@
+# Keep the repository LF so Windows checkouts and CI agree on what changed.
+* text=auto eol=lf
+
+# Windows launcher scripts need CRLF to run from cmd.exe.
+*.bat text eol=crlf
+
+# Binaries: never normalise.
+*.jar binary
+*.tflite binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
+*.zip binary
+*.pt binary

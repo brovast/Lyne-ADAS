@@ -1,9 +1,13 @@
 # Lyne ADAS - Models
 
-The app ships with **no real weights**; it runs on in-code stub detectors until you drop INT8
-`.tflite` files into [`app/src/main/assets/models/`](../app/src/main/assets/models/). Detectors are
-selected at runtime by [`DetectorProvider`](../app/src/main/java/com/lyne/adas/l1/inference/DetectorProvider.kt):
-if a model asset exists and loads on a usable backend it is used, otherwise the stub is.
+The app ships **four real INT8 weight files**: `object_yolov8n_int8`, `object_yolov8n_nano_int8`,
+`drivable_twinlite` and `sign_mobilenetv3_int8` (table below). The two lane models (`lane_ufld*`) are
+**not bundled**: without them lane departure runs on the classical CV path (`LaneLineCore` plus the
+drivable-area mask) - drop compatible weights in to switch it to the model path.
+
+Detectors are selected at runtime by [`DetectorProvider`](../app/src/main/java/com/lyne/adas/l1/inference/DetectorProvider.kt):
+if a model asset exists and loads on a usable backend it is used, otherwise the fallback applies
+(object -> stub, lane -> classical, sign -> stub).
 
 ## Expected files
 
@@ -11,8 +15,8 @@ if a model asset exists and loads on a usable backend it is used, otherwise the 
 |---|---|---|
 | `object_yolov8n_int8.tflite` | YOLOv8n, INT8 | A / B |
 | `object_yolov8n_nano_int8.tflite` | YOLOv8n @ smaller imgsz, INT8 | C |
-| `lane_ufld_int8.tflite` | UFLD / ultralight lane seg, INT8 | A / B |
-| `lane_ufld_nano_int8.tflite` | lane @ smaller imgsz, INT8 | C |
+| `lane_ufld_int8.tflite` | UFLD / ultralight lane seg, INT8 - **optional, not bundled** | A / B (falls back to classical) |
+| `lane_ufld_nano_int8.tflite` | lane @ smaller imgsz, INT8 - **optional, not bundled** | C (falls back to classical) |
 | `sign_mobilenetv3_int8.tflite` | MobileNetV3-Small classifier, INT8 | A / B (TSR off on C) |
 | `drivable_twinlite.tflite` | TwinLiteNet drivable-area segmentation, FP32, NHWC [1,360,640,3]→[1,360,640,2] | A / B (Tier C uses classical) |
 | `object_labels.txt`, `sign_labels.txt` | label maps | always (bundled) |

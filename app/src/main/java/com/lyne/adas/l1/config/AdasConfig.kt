@@ -9,6 +9,12 @@ data class AdasConfig(
     // --- Model asset paths (under assets/models/). Nano variants used on Tier C. ---
     val objectModel: String = "models/object_yolov8n_int8.tflite",
     val objectModelNano: String = "models/object_yolov8n_nano_int8.tflite",
+    /**
+     * Optional UFLD-style lane model. **Not bundled** in the APK: when the asset is absent,
+     * [com.lyne.adas.l1.inference.DetectorProvider] falls back to the classical lane path
+     * ([com.lyne.adas.l1.inference.LaneLineDetector] + the drivable-area mask), which is what ships.
+     * Drop a compatible `.tflite` here to move lane departure onto the model path.
+     */
     val laneModel: String = "models/lane_ufld_int8.tflite",
     val laneModelNano: String = "models/lane_ufld_nano_int8.tflite",
     /** Drivable-area segmentation model (TwinLiteNet). Used for the green carpet + LDW on Tier A/B. */
