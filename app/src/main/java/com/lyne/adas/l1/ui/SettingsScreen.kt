@@ -52,6 +52,7 @@ import com.lyne.adas.l1.config.DayNightMode
 import com.lyne.adas.l1.config.DeviceTier
 import com.lyne.adas.l1.config.SafetyDisclaimer
 import com.lyne.adas.l1.config.SensitivityPreset
+import com.lyne.adas.l1.diagnostics.DeviceDiagnostics
 import com.lyne.adas.l1.logging.CrashReporter
 import com.lyne.adas.l1.pipeline.AdasUiState
 
@@ -198,6 +199,8 @@ private fun DeveloperOptions(
                 Text("分享", color = p.accent, fontWeight = FontWeight.SemiBold)
             }
         }
+        RowDivider()
+        ListRow("设备与摄像头自检", "导出 Camera2 / USB(UVC) / 节点 / 后端可用性报告", Icons.Filled.BugReport, iconTint = p.caution, onClick = { DeviceDiagnostics.share(ctx) })
         RowDivider()
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text("阈值", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)

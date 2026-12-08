@@ -47,6 +47,21 @@
             </intent-filter>
         </receiver>
 
+        <!-- Car App Library entry point for Android Auto / car head units that ship a Car App host.
+             Without such a host the service is never bound, so it is inert on most Chinese head units.
+             androidx.car.app.AppInfo reads minCarApiLevel from the application meta-data. -->
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="2" />
+
+        <service
+            android:name=".car.LyneCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

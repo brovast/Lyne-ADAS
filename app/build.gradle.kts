@@ -119,6 +119,8 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.camera.video)
 
+    implementation(libs.androidx.car.app)
+
     implementation(libs.play.services.location)
     implementation(libs.androidx.datastore.preferences)
 
