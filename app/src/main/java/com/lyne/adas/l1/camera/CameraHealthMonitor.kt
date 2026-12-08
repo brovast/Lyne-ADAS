@@ -16,15 +16,15 @@ data class CameraHealth(
     val ok: Boolean get() = !blocked && !misaligned
 
     val title: String? get() = when {
-        blocked -> "CAMERA BLOCKED"
-        misaligned -> "CHECK PHONE MOUNT"
+        blocked -> "摄像头被遮挡"
+        misaligned -> "请检查手机支架"
         else -> null
     }
 
     val detail: String? get() = when {
-        blocked -> "Collision warnings paused. Clear the lens or anything in front of it."
-        misaligned && tilted -> "Phone is tilted. Level it so warnings stay accurate."
-        misaligned -> "Camera is not aimed at the road ahead. Warnings may be wrong."
+        blocked -> "碰撞预警已暂停。请清洁镜头或移除镜头前的遮挡物。"
+        misaligned && tilted -> "手机倾斜，请调平以保证预警准确。"
+        misaligned -> "摄像头未对准前方道路，预警可能不准确。"
         else -> null
     }
 }
@@ -139,11 +139,11 @@ class CameraHealthMonitor(
                 fun consider(s: Severity, t: AlertType, m: String) {
                     if (s.ordinal > top.ordinal && s.ordinal >= Severity.CAUTION.ordinal) { top = s; topType = t; topMsg = m }
                 }
-                consider(r.vru, AlertType.VRU, if (r.vru == Severity.CRITICAL) "PEDESTRIAN / RIDER" else "ROAD USER AHEAD")
-                consider(r.animal, AlertType.ANIMAL, "ANIMAL AHEAD")
-                consider(r.headway, AlertType.HEADWAY, "KEEP DISTANCE")
-                consider(r.ldw, AlertType.LDW, "LANE DEPARTURE")
-                consider(r.overspeed, AlertType.OVERSPEED, "SPEED LIMIT ${r.speedLimitKph ?: ""}")
+                consider(r.vru, AlertType.VRU, if (r.vru == Severity.CRITICAL) "行人·骑行者" else "注意行人")
+                consider(r.animal, AlertType.ANIMAL, "注意动物")
+                consider(r.headway, AlertType.HEADWAY, "保持车距")
+                consider(r.ldw, AlertType.LDW, "车道偏离")
+                consider(r.overspeed, AlertType.OVERSPEED, "限速 ${r.speedLimitKph ?: ""}")
             }
             return r.copy(
                 events = r.events.filter { it.type != AlertType.FCW },

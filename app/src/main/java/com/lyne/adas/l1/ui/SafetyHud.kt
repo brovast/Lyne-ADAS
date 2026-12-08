@@ -80,7 +80,7 @@ fun DeviceHintChips(hints: List<DeviceHint>, modifier: Modifier = Modifier, onFi
 fun MutedNote(modifier: Modifier = Modifier) {
     val p = palette()
     Text(
-        "MUTED · ${MutePolicy.MUTE_NOTE.lowercase()}",
+        "已静音 · ${MutePolicy.MUTE_NOTE.lowercase()}",
         color = p.caution, fontSize = 10.sp, fontWeight = FontWeight.Bold,
         modifier = modifier.background(p.chip, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
     )

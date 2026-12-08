@@ -61,14 +61,14 @@ fun LynePalette.severityColor(s: Severity): Color = when (s) {
 
 /** Driver-facing names for alert types (never the internal FCW / VRU / LDW codes). */
 fun alertLabel(type: String): String = when (type) {
-    AlertType.FCW.name -> "Collision"
-    AlertType.VRU.name -> "Pedestrian / rider"
-    AlertType.LDW.name -> "Lane departure"
-    AlertType.HEADWAY.name -> "Too close"
-    AlertType.OVERSPEED.name -> "Speeding"
-    AlertType.STOP.name -> "Stop sign"
-    AlertType.LEAD_GO.name -> "Traffic moving"
-    AlertType.ANIMAL.name -> "Animal"
+    AlertType.FCW.name -> "碰撞"
+    AlertType.VRU.name -> "行人 / 骑行者"
+    AlertType.LDW.name -> "车道偏离"
+    AlertType.HEADWAY.name -> "跟车过近"
+    AlertType.OVERSPEED.name -> "超速"
+    AlertType.STOP.name -> "停止标志"
+    AlertType.LEAD_GO.name -> "车流已动"
+    AlertType.ANIMAL.name -> "动物"
     else -> type.lowercase().replaceFirstChar { it.uppercase() }
 }
 
@@ -93,7 +93,7 @@ fun LyneScaffold(
             Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", p.text, onBack)
+            IconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回", p.text, onBack)
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(title, color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 if (subtitle != null) Text(subtitle, color = p.textDim, fontSize = 12.sp)
@@ -113,7 +113,7 @@ fun ScreenHeader(title: String, onClose: () -> Unit) {
     val p = palette()
     BackHandler(onBack = onClose)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", p.text, onClose)
+        IconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回", p.text, onClose)
         Text(title, color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
     }
 }

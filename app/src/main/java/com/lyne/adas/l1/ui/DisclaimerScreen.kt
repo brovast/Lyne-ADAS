@@ -30,7 +30,7 @@ fun SafetyDisclaimerBody(accepted: Boolean, onAccept: () -> Unit) {
             }
         }
         Spacer(Modifier.size(6.dp))
-        if (accepted) Text("Accepted ✓", color = p.ok, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        if (accepted) Text("已接受 ✓", color = p.ok, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         else PillButton(SafetyDisclaimer.ACCEPT_LABEL, p.accent, onAccept)
     }
 }
@@ -44,7 +44,7 @@ fun DisclaimerScreen(onAccept: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(SafetyDisclaimer.TITLE, color = p.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Please read and accept before Lyne starts.", color = p.textDim, fontSize = 13.sp)
+        Text("请阅读并接受后再启动 Lyne。", color = p.textDim, fontSize = 13.sp)
         SafetyDisclaimerBody(accepted = false, onAccept = onAccept)
     }
 }

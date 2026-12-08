@@ -30,8 +30,8 @@ class CameraHealthMonitorTest {
         assertFalse("not before 3 s", m.health.blocked)
         t = m.feed(t, coverAt + 3_300, mean = 6f, sd = 2f, detail = 0.5f, night = false)
         assertTrue(m.health.blocked)
-        assertEquals("CAMERA BLOCKED", m.health.title)
-        assertTrue(m.health.detail!!.contains("paused"))
+        assertEquals("摄像头被遮挡", m.health.title)
+        assertTrue(m.health.detail!!.contains("暂停"))
         // Uncovered: clears after ~1 s of good frames.
         val clearAt = t
         t = m.feed(t, clearAt + 500, mean = 120f, sd = 40f, detail = 12f, night = false)
@@ -95,7 +95,7 @@ class CameraHealthMonitorTest {
         t = m.mount(t, 5_300, pitchDeg = 3f, rollDeg = 12f)
         assertTrue(m.health.misaligned)
         assertTrue(m.health.tilted)
-        assertEquals("CHECK PHONE MOUNT", m.health.title)
+        assertEquals("请检查手机支架", m.health.title)
         m.mount(t, t + 2_500, pitchDeg = 3f, rollDeg = 1f)
         assertFalse(m.health.misaligned)
     }

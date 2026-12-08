@@ -295,34 +295,34 @@ class FusionEngine(
         val events = ArrayList<AdasEvent>(2)
         if (fcwGate.update(fcwRaw, nowMs)) events += AdasEvent(
             AlertType.FCW, fcwGate.active, nowMs, leadConf ?: 0f,
-            if (fcwGate.active == Severity.CRITICAL) "BRAKE  ${fmt(ttcSec)}s" else "VEHICLE AHEAD  ${fmt(ttcSec)}s",
+            if (fcwGate.active == Severity.CRITICAL) "刹车  ${fmt(ttcSec)}s" else "前车  ${fmt(ttcSec)}s",
             ttcSec = ttcSec, distanceM = leadDist, distanceConfidence = leadConf, bbox = lead?.box,
             speedKph = speedKph.orNull(), distanceSigmaM = leadSigma, closingKph = leadClosing?.times(3.6f),
         )
         if (headwayGate.update(headwayRaw, nowMs)) events += AdasEvent(
-            AlertType.HEADWAY, headwayGate.active, nowMs, leadConf ?: 0.5f, "KEEP DISTANCE  ${fmt(headwaySec)}s",
+            AlertType.HEADWAY, headwayGate.active, nowMs, leadConf ?: 0.5f, "保持车距  ${fmt(headwaySec)}s",
             headwaySec = headwaySec, distanceM = leadDist, bbox = lead?.box, speedKph = speedKph.orNull(),
             distanceSigmaM = leadSigma,
         )
         if (vruGate.update(vruRaw, nowMs)) events += AdasEvent(
             AlertType.VRU, vruGate.active, nowMs, 0.85f,
-            if (vruGate.active == Severity.CRITICAL) "PEDESTRIAN / RIDER" else "ROAD USER AHEAD",
+            if (vruGate.active == Severity.CRITICAL) "行人·骑行者" else "注意行人",
             bbox = vruBox, distanceM = vruDist, speedKph = speedKph.orNull(),
         )
         if (animalGate.update(animalRaw, nowMs)) events += AdasEvent(
-            AlertType.ANIMAL, animalGate.active, nowMs, 0.8f, "ANIMAL AHEAD",
+            AlertType.ANIMAL, animalGate.active, nowMs, 0.8f, "注意动物",
             bbox = animalBox, distanceM = animalDist, speedKph = speedKph.orNull(),
         )
         if (ldwGate.update(ldwRaw, nowMs)) events += AdasEvent(
-            AlertType.LDW, ldwGate.active, nowMs, laneConf, "LANE DEPARTURE", laneOffset = laneOffset,
+            AlertType.LDW, ldwGate.active, nowMs, laneConf, "车道偏离", laneOffset = laneOffset,
             speedKph = speedKph.orNull(),
         )
         if (overspeedGate.update(overspeedRaw, nowMs)) events += AdasEvent(
-            AlertType.OVERSPEED, overspeedGate.active, nowMs, 0.9f, "SPEED LIMIT $speedLimit",
+            AlertType.OVERSPEED, overspeedGate.active, nowMs, 0.9f, "限速 $speedLimit",
             speedKph = speedKph.orNull(), speedLimitKph = speedLimit,
         )
         if (stopGate.update(stopRaw, nowMs)) events += AdasEvent(
-            AlertType.STOP, stopGate.active, nowMs, 0.85f, "STOP SIGN", bbox = stopBox,
+            AlertType.STOP, stopGate.active, nowMs, 0.85f, "停止标志", bbox = stopBox,
         )
         leadGo(lead, speedMps, nowMs)?.let { events += it }
 
@@ -335,13 +335,13 @@ class FusionEngine(
         fun consider(s: Severity, type: AlertType, msg: String) {
             if (s.ordinal > top.ordinal && s.ordinal >= Severity.CAUTION.ordinal) { top = s; topType = type; topMsg = msg }
         }
-        consider(fcw, AlertType.FCW, if (fcw == Severity.CRITICAL) "BRAKE" else "VEHICLE AHEAD")
-        consider(vru, AlertType.VRU, if (vru == Severity.CRITICAL) "PEDESTRIAN / RIDER" else "ROAD USER AHEAD")
-        consider(animal, AlertType.ANIMAL, "ANIMAL AHEAD")
-        consider(headway, AlertType.HEADWAY, "KEEP DISTANCE")
-        consider(stop, AlertType.STOP, "STOP SIGN")
-        consider(ldwSev, AlertType.LDW, "LANE DEPARTURE")
-        consider(ovs, AlertType.OVERSPEED, "SPEED LIMIT ${speedLimit ?: ""}")
+        consider(fcw, AlertType.FCW, if (fcw == Severity.CRITICAL) "刹车" else "前车")
+        consider(vru, AlertType.VRU, if (vru == Severity.CRITICAL) "行人·骑行者" else "注意行人")
+        consider(animal, AlertType.ANIMAL, "注意动物")
+        consider(headway, AlertType.HEADWAY, "保持车距")
+        consider(stop, AlertType.STOP, "停止标志")
+        consider(ldwSev, AlertType.LDW, "车道偏离")
+        consider(ovs, AlertType.OVERSPEED, "限速 ${speedLimit ?: ""}")
         if (top == Severity.NONE) events.firstOrNull { it.type == AlertType.LEAD_GO }?.let {
             top = Severity.INFO; topType = AlertType.LEAD_GO; topMsg = it.message
         }
@@ -454,7 +454,7 @@ class FusionEngine(
         if (goSinceMs == 0L) goSinceMs = nowMs
         if (nowMs - goSinceMs < 500L) return null
         goFired = true
-        return AdasEvent(AlertType.LEAD_GO, Severity.INFO, nowMs, 0.8f, "TRAFFIC MOVING", distanceM = lead.distanceM, bbox = lead.box)
+        return AdasEvent(AlertType.LEAD_GO, Severity.INFO, nowMs, 0.8f, "车流恢复", distanceM = lead.distanceM, bbox = lead.box)
     }
 
     private fun fmt(v: Float?): String = if (v == null || v.isNaN()) "--" else String.format("%.1f", v)

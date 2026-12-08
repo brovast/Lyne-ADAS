@@ -4,11 +4,11 @@ import android.content.Context
 
 /** Vehicle-type presets for the camera mount height above the road (metres). */
 enum class VehiclePreset(val label: String, val cameraHeightM: Float) {
-    HATCHBACK("Hatchback", 1.18f),
-    SEDAN("Sedan", 1.25f),
-    SUV("SUV / Crossover", 1.45f),
-    PICKUP("Pickup / Van", 1.65f),
-    TRUCK("Truck / Bus", 2.3f),
+    HATCHBACK("两厢车", 1.18f),
+    SEDAN("三厢车", 1.25f),
+    SUV("SUV / 跨界车", 1.45f),
+    PICKUP("皮卡 / 厢式车", 1.65f),
+    TRUCK("卡车 / 客车", 2.3f),
 }
 
 /**

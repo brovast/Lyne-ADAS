@@ -227,10 +227,10 @@ private fun DrawScope.drawObject(a: BoxAnimator.Anim, result: FusionResult, map:
             drawTag(measurer, main, sub, (l + r) / 2f, tagY, c, p, fade, big = true, centered = true)
             if (braking) {
                 val by = if (above) fy + 26f * density else tagY + 26f * density
-                drawTag(measurer, "BRAKING", null, (l + r) / 2f, by, p.critical, p, fade, big = false, centered = true, solid = true)
+                drawTag(measurer, "刹车", null, (l + r) / 2f, by, p.critical, p, fade, big = false, centered = true, solid = true)
             }
         } else if (braking) {
-            drawTag(measurer, "BRAKING", null, (l + r) / 2f, fy + 26f * density, p.critical, p, fade, big = false, centered = true, solid = true)
+            drawTag(measurer, "刹车", null, (l + r) / 2f, fy + 26f * density, p.critical, p, fade, big = false, centered = true, solid = true)
         }
         return
     }
@@ -337,10 +337,10 @@ private fun DrawScope.drawDepartureArrow(result: FusionResult, p: LynePalette) {
 }
 
 private fun classTag(c: ObjectClass): String = when (c) {
-    ObjectClass.CAR -> "Car"; ObjectClass.TRUCK -> "Truck"; ObjectClass.BUS -> "Bus"
-    ObjectClass.AUTORICKSHAW -> "Auto"; ObjectClass.MOTORCYCLE -> "Bike"; ObjectClass.BICYCLE -> "Cycle"
-    ObjectClass.PEDESTRIAN -> "Person"; ObjectClass.STOP_SIGN -> "Stop"
-    ObjectClass.ANIMAL -> "Animal"; ObjectClass.UNKNOWN -> "Object"
+    ObjectClass.CAR -> "轿车"; ObjectClass.TRUCK -> "货车"; ObjectClass.BUS -> "客车"
+    ObjectClass.AUTORICKSHAW -> "三轮车"; ObjectClass.MOTORCYCLE -> "摩托车"; ObjectClass.BICYCLE -> "自行车"
+    ObjectClass.PEDESTRIAN -> "行人"; ObjectClass.STOP_SIGN -> "停止标志"
+    ObjectClass.ANIMAL -> "动物"; ObjectClass.UNKNOWN -> "目标"
 }
 
 /** Maps normalized [0,1] display-image coords to view pixels under a FILL_CENTER crop. */

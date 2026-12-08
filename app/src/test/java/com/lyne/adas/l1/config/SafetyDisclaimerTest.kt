@@ -14,7 +14,7 @@ class SafetyDisclaimerTest {
 
     @Test fun coversRequiredPoints() {
         val text = SafetyDisclaimer.POINTS.joinToString(" ").lowercase()
-        for (k in listOf("warning-only", "not certified", "eyes on the road", "mount", "miss hazards")) {
+        for (k in listOf("仅提示", "未经认证", "目视前方", "支架", "漏检")) {
             assertTrue("missing '$k'", k in text)
         }
         assertEquals(5, SafetyDisclaimer.POINTS.size)

@@ -60,11 +60,11 @@ fun SpeedGauge(
             val shown = speedKph?.let { if (estimated) "~${it.toInt()}" else it.toInt().toString() } ?: "--"
             Text(shown, color = if (estimated) p.textDim else p.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Text(
-                when { speedKph == null -> "no GPS"; estimated -> "km/h est"; else -> "km/h" },
+                when { speedKph == null -> "无 GPS"; estimated -> "km/h 估算"; else -> "km/h" },
                 color = if (speedKph == null) p.caution else p.textDim, fontSize = 10.sp,
             )
             // Only when a speed-limit sign has been read: a permanent "LIM --" is just noise.
-            if (limitKph != null) Text("LIMIT $limitKph", color = if (overspeed != Severity.NONE) color else p.textDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (limitKph != null) Text("限速 $limitKph", color = if (overspeed != Severity.NONE) color else p.textDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -76,9 +76,9 @@ fun TtcRing(ttcSec: Float?, severity: Severity, modifier: Modifier = Modifier) {
     val color = if (severity != Severity.NONE) p.severityColor(severity) else p.ok
     ArcGauge(frac, color, p.surfaceAlt, modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("IMPACT", color = p.textDim, fontSize = 9.sp, letterSpacing = 0.8.sp)
+            Text("碰撞", color = p.textDim, fontSize = 9.sp, letterSpacing = 0.8.sp)
             Text(ttcSec?.let { fmt1(it) } ?: "--", color = color, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("seconds", color = p.textDim, fontSize = 9.sp)
+            Text("秒", color = p.textDim, fontSize = 9.sp)
         }
     }
 }
@@ -90,9 +90,9 @@ fun HeadwayRing(headwaySec: Float?, severity: Severity, modifier: Modifier = Mod
     val color = if (severity != Severity.NONE) p.severityColor(severity) else p.ok
     ArcGauge(frac, color, p.surfaceAlt, modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("GAP", color = p.textDim, fontSize = 9.sp, letterSpacing = 0.8.sp)
+            Text("车距", color = p.textDim, fontSize = 9.sp, letterSpacing = 0.8.sp)
             Text(headwaySec?.let { fmt1(it) } ?: "--", color = color, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("seconds", color = p.textDim, fontSize = 9.sp)
+            Text("秒", color = p.textDim, fontSize = 9.sp)
         }
     }
 }

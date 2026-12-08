@@ -54,9 +54,9 @@ fun TripsScreen(trips: List<Trip>, onClose: () -> Unit) {
     var selected by remember { mutableStateOf<Trip?>(null) }
     val sel = selected
     if (sel == null) {
-        LyneScaffold("Trip history", onClose, subtitle = if (trips.isEmpty()) null else "${trips.size} drives") {
+        LyneScaffold("行程历史", onClose, subtitle = if (trips.isEmpty()) null else "${trips.size} 次行车") {
             if (trips.isEmpty()) {
-                EmptyState(Icons.Filled.DirectionsCar, "No drives yet", "Each drive is saved here when you close Lyne: route, distance and the warnings you got.")
+                EmptyState(Icons.Filled.DirectionsCar, "还没有行程", "关闭 Lyne 时，每次行车都会保存到这里：路线、里程以及收到的预警。")
             } else {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
                     SurfaceCard {
@@ -75,7 +75,7 @@ fun TripsScreen(trips: List<Trip>, onClose: () -> Unit) {
             }
         }
     } else {
-        LyneScaffold(stamp(sel.startedAtMs), { selected = null }, subtitle = "Trip details") { TripDetail(sel) }
+        LyneScaffold(stamp(sel.startedAtMs), { selected = null }, subtitle = "行程详情") { TripDetail(sel) }
     }
 }
 
@@ -87,20 +87,20 @@ private fun TripDetail(t: Trip) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             RouteMap(t)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile("Distance", "%.1f km".format(t.distanceKm), Modifier.weight(1f), Icons.Filled.Route)
-                StatTile("Duration", fmtDur(t.durationMs), Modifier.weight(1f), Icons.Filled.Schedule)
+                StatTile("里程", "%.1f km".format(t.distanceKm), Modifier.weight(1f), Icons.Filled.Route)
+                StatTile("时长", fmtDur(t.durationMs), Modifier.weight(1f), Icons.Filled.Schedule)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile("Top speed", if (t.maxSpeedKph > 0f) "${t.maxSpeedKph.toInt()} km/h" else "—", Modifier.weight(1f), Icons.Filled.Speed)
-                StatTile("Warnings", t.totalAlerts.toString(), Modifier.weight(1f), Icons.Filled.Warning)
+                StatTile("最高车速", if (t.maxSpeedKph > 0f) "${t.maxSpeedKph.toInt()} km/h" else "—", Modifier.weight(1f), Icons.Filled.Speed)
+                StatTile("预警", t.totalAlerts.toString(), Modifier.weight(1f), Icons.Filled.Warning)
             }
             if (t.alertCounts.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 t.alertCounts.entries.sortedByDescending { it.value }.forEach { StatusPill("${alertLabel(it.key)} · ${it.value}", p.textDim) }
             }
         }
         SurfaceCard(Modifier.weight(1f), padding = false) {
-            Text("Timeline", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
-            if (t.events.isEmpty()) EmptyState(Icons.Filled.NotificationsNone, "No warnings", "A calm drive.")
+            Text("时间线", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
+            if (t.events.isEmpty()) EmptyState(Icons.Filled.NotificationsNone, "无预警", "一路平稳。")
             else Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
                 t.events.takeLast(80).reversed().forEach { e ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -130,7 +130,7 @@ private fun RouteMap(t: Trip) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(if (t.lats.size < 2) Icons.Filled.LocationOff else Icons.Filled.Route, null, tint = p.textDim)
                 Text(
-                    if (t.lats.size < 2) "No route: location was off" else "Route too short to show",
+                    if (t.lats.size < 2) "无路线：定位未开启" else "路线太短，无法显示",
                     color = p.textDim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
                 )
             }
@@ -165,11 +165,11 @@ private fun sevColor(sev: String) = when (sev) {
     else -> palette().textDim
 }
 
-private fun warnings(n: Int) = when (n) { 0 -> "no warnings"; 1 -> "1 warning"; else -> "$n warnings" }
+private fun warnings(n: Int) = when (n) { 0 -> "无预警"; 1 -> "1 条预警"; else -> "$n 条预警" }
 
 private fun fmtDur(ms: Long): String {
     val s = ms / 1000; val h = s / 3600; val m = (s % 3600) / 60; val sec = s % 60
-    return if (h > 0) "%dh %02dm".format(h, m) else "%dm %02ds".format(m, sec)
+    return if (h > 0) "%d 小时 %02d 分".format(h, m) else "%d 分 %02d 秒".format(m, sec)
 }
 
 private fun stamp(ms: Long): String = SimpleDateFormat("EEE d MMM, HH:mm", Locale.getDefault()).format(Date(ms))

@@ -56,27 +56,27 @@ fun StatusStrip(state: AdasUiState) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Box(Modifier.size(8.dp).background(if (live) p.ok else p.caution, CircleShape))
-            Text(if (live) "LIVE" else "DEMO", color = p.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
-            if (state.videoTest) StatusTag("VIDEO TEST", p.caution)
+            Text(if (live) "实时" else "演示", color = p.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+            if (state.videoTest) StatusTag("视频测试", p.caution)
             // Dark scene detected from the camera image: warnings run in their conservative night mode.
-            if (state.fusion?.lowLight == true) StatusTag("NIGHT", p.accent)
+            if (state.fusion?.lowLight == true) StatusTag("夜间", p.accent)
             if (state.showPerf) {
-                Text("TIER ${state.tier.name} · ${state.perf?.backend?.name ?: "--"}", color = p.textDim, fontSize = 11.sp)
-                if (deg > 0) StatusTag("HOT L$deg", p.caution)
-            } else if (deg >= 2) StatusTag("HOT", p.caution)
+                Text("档位 ${state.tier.name} · ${state.perf?.backend?.name ?: "--"}", color = p.textDim, fontSize = 11.sp)
+                if (deg > 0) StatusTag("过热 L$deg", p.caution)
+            } else if (deg >= 2) StatusTag("过热", p.caution)
         }
         if (state.showPerf) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (mountOk) "MOUNT ✓" else "MOUNT…", color = if (mountOk) p.ok else p.caution, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(if (mountOk) "支架 ✓" else "支架…", color = if (mountOk) p.ok else p.caution, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (auto >= 1f) "AUTO-CAL ✓" else "AUTO-CAL ${(auto * 100).toInt()}%",
+                    if (auto >= 1f) "自动标定 ✓" else "自动标定 ${(auto * 100).toInt()}%",
                     color = if (auto >= 1f) p.ok else p.textDim, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                 )
-                Text("H ${"%.2f".format(state.cameraHeightM * (state.fusion?.heightScale ?: 1f))}m", color = p.textDim, fontSize = 10.sp)
+                Text("高 ${"%.2f".format(state.cameraHeightM * (state.fusion?.heightScale ?: 1f))}m", color = p.textDim, fontSize = 10.sp)
             }
         } else if (!mountOk || auto < 1f) {
             Text(
-                if (!mountOk) "Reading phone mount…" else "Learning from traffic · ${(auto * 100).toInt()}%",
+                if (!mountOk) "识别手机支架…" else "车流学习 · ${(auto * 100).toInt()}%",
                 color = p.textDim, fontSize = 10.sp,
             )
         }
@@ -103,7 +103,7 @@ fun LeadCard(f: FusionResult?) {
         Modifier.background(p.chip, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("AHEAD", color = p.textDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Text("前车", color = p.textDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
         Spacer(Modifier.width(8.dp))
         Text("${d.toInt()}", color = color, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(" m", color = p.textDim, fontSize = 12.sp)
@@ -119,7 +119,7 @@ fun LeadCard(f: FusionResult?) {
         if (f.showBraking()) {
             Spacer(Modifier.width(10.dp))
             Text(
-                "BRAKING", color = p.background, fontSize = 12.sp, fontWeight = FontWeight.Black,
+                "刹车", color = p.background, fontSize = 12.sp, fontWeight = FontWeight.Black,
                 modifier = Modifier.background(p.critical, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
@@ -134,9 +134,9 @@ fun PerfPanel(perf: PerfSnapshot) {
         horizontalAlignment = Alignment.End,
     ) {
         Text("${"%.1f".format(perf.fps)} FPS", color = p.ok, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text("tot ${"%.0f".format(perf.totalMs)}ms  obj ${stage(perf, "object")} lane ${stage(perf, "lane")}", color = p.textDim, fontSize = 10.sp)
-        Text("drop ${perf.droppedFrames}  heap ${perf.heapUsedMb}/${perf.heapMaxMb}MB  th ${perf.thermal}", color = p.textDim, fontSize = 10.sp)
-        Text("lines ${stage(perf, "lines")}ms  sign ${stage(perf, "sign")}  deg ${perf.degradeLabel}",
+        Text("总 ${"%.0f".format(perf.totalMs)}ms  目标 ${stage(perf, "object")} 车道 ${stage(perf, "lane")}", color = p.textDim, fontSize = 10.sp)
+        Text("丢帧 ${perf.droppedFrames}  内存 ${perf.heapUsedMb}/${perf.heapMaxMb}MB  温 ${perf.thermal}", color = p.textDim, fontSize = 10.sp)
+        Text("车道线 ${stage(perf, "lines")}ms  标志 ${stage(perf, "sign")}  降级 ${perf.degradeLabel}",
             color = if (perf.degradeLevel > 0) p.caution else p.textDim, fontSize = 10.sp)
     }
 }
@@ -165,12 +165,12 @@ fun ControlBar(
     ) {
         IconAction(
             if (state.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-            if (state.muted) "Unmute. ${MutePolicy.MUTE_NOTE}" else "Mute caution sounds. ${MutePolicy.MUTE_NOTE}",
+            if (state.muted) "取消静音。${MutePolicy.MUTE_NOTE}" else "静音提醒音。${MutePolicy.MUTE_NOTE}",
             if (state.muted) p.caution else p.text, onToggleMute)
-        IconAction(dnIcon, "Day / night", p.text, onCycleDayNight)
-        IconAction(Icons.Filled.Timeline, "Trip", p.text, onOpenSession)
-        IconAction(Icons.Filled.Straighten, "Calibrate", if (state.calibrated) p.text else p.caution, onOpenCalibration)
-        IconAction(Icons.Filled.Settings, "Settings", p.text, onOpenSettings)
+        IconAction(dnIcon, "日间/夜间", p.text, onCycleDayNight)
+        IconAction(Icons.Filled.Timeline, "行程", p.text, onOpenSession)
+        IconAction(Icons.Filled.Straighten, "标定", if (state.calibrated) p.text else p.caution, onOpenCalibration)
+        IconAction(Icons.Filled.Settings, "设置", p.text, onOpenSettings)
     }
 }
 

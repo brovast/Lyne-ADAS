@@ -14,7 +14,7 @@ object MutePolicy {
     const val MOVING_KPH = 10f
 
     /** Short text for the mute button so the user knows what mute does and does not do. */
-    const val MUTE_NOTE = "Critical alerts always sound while driving"
+    const val MUTE_NOTE = "行驶中严重预警仍会发声"
 
     fun isMoving(speedKph: Float?): Boolean = speedKph == null || speedKph.isNaN() || speedKph > MOVING_KPH
 

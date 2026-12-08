@@ -117,7 +117,7 @@ fun OnboardingScreen(
                 modifier = Modifier.weight(1f), label = "step",
             ) { s ->
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    Text("Step ${s.ordinal + 1} of ${steps.size}", color = p.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("第 ${s.ordinal + 1} 步 / 共 ${steps.size} 步", color = p.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                     Text(s.title(), color = p.text, fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
                     Spacer(Modifier.height(8.dp))
@@ -138,11 +138,11 @@ fun OnboardingScreen(
                 else -> true
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (index > 0) LyneButton("Back", { index-- }, style = ButtonStyle.TEXT)
+                if (index > 0) LyneButton("返回", { index-- }, style = ButtonStyle.TEXT)
                 Spacer(Modifier.weight(1f))
                 val last = index == steps.lastIndex
                 LyneButton(
-                    if (last) "Start driving" else "Continue",
+                    if (last) "开始行车" else "继续",
                     { if (last) onFinish() else index++ },
                     icon = Icons.AutoMirrored.Filled.ArrowForward, enabled = canAdvance,
                 )
@@ -160,27 +160,27 @@ private fun Step.icon(): ImageVector = when (this) {
 }
 
 private fun Step.title() = when (this) {
-    Step.WELCOME -> "Your second pair of eyes"
+    Step.WELCOME -> "你的第二双眼睛"
     Step.SAFETY -> SafetyDisclaimer.TITLE
-    Step.MOUNT -> "Mount your phone"
-    Step.PERMISSIONS -> "Camera and location"
-    Step.VEHICLE -> "What do you drive?"
+    Step.MOUNT -> "固定手机"
+    Step.PERMISSIONS -> "摄像头与定位"
+    Step.VEHICLE -> "你开什么车？"
 }
 
 private fun Step.body() = when (this) {
-    Step.WELCOME -> "Lyne watches the road through your phone's camera and warns you about collisions, pedestrians, riders and lane drift. It runs entirely on your phone: no account, no cloud, works offline."
-    Step.SAFETY -> "Lyne is a driver aid, not an autopilot. Please read and accept these points."
-    Step.MOUNT -> "A good mount makes warnings accurate. Lyne reads the phone's tilt from its sensors and corrects for it automatically."
-    Step.PERMISSIONS -> "Lyne needs the camera to see the road and your location for speed. Without speed it can't tell oncoming or passing traffic from a real hazard. Nothing leaves your phone."
-    Step.VEHICLE -> "Lyne uses the camera's height above the road to judge distance. You can change this later in Calibration, and Lyne keeps refining it as you drive."
+    Step.WELCOME -> "Lyne 通过手机摄像头观察路面，提醒你注意碰撞、行人、骑行者与车道偏移。一切都在手机上运行：无需账号、不上云，离线也能用。"
+    Step.SAFETY -> "Lyne 是驾驶辅助工具，不是自动驾驶。请阅读并接受以下要点。"
+    Step.MOUNT -> "支架装得好，预警才准。Lyne 会从传感器读取手机倾角并自动补偿。"
+    Step.PERMISSIONS -> "Lyne 需要摄像头看路，需要定位获取车速。没有车速，就无法区分对向或超车车流与真正的危险。任何数据都不会离开手机。"
+    Step.VEHICLE -> "Lyne 用摄像头离地高度判断距离。之后可在标定中修改，行车过程中 Lyne 也会不断修正。"
 }
 
 @Composable
 private fun Features() {
     val items = listOf(
-        Icons.Filled.DirectionsCar to "Forward collision and tailgating warnings",
-        Icons.Filled.VerifiedUser to "Pedestrians, riders and animals in your path",
-        Icons.Filled.MyLocation to "Lane departure and speed-limit reminders",
+        Icons.Filled.DirectionsCar to "前向碰撞与跟车过近预警",
+        Icons.Filled.VerifiedUser to "路径上的行人、骑行者与动物",
+        Icons.Filled.MyLocation to "车道偏离与限速提醒",
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { items.forEach { (ic, t) -> CompactRow(ic, t) } }
 }
@@ -200,16 +200,16 @@ private fun Safety(accepted: Boolean, onAccept: () -> Unit) {
         }
     }
     Spacer(Modifier.height(14.dp))
-    if (accepted) StatusPill("Accepted", p.ok) else LyneButton("I understand", onAccept, style = ButtonStyle.TONAL, icon = Icons.Filled.CheckCircle)
+    if (accepted) StatusPill("已接受", p.ok) else LyneButton("我已知晓", onAccept, style = ButtonStyle.TONAL, icon = Icons.Filled.CheckCircle)
 }
 
 @Composable
 private fun MountTips() {
     val tips = listOf(
-        "Landscape, rear camera facing the road",
-        "High and centred on the windshield, clear of the wipers' blind spot",
-        "Lens clean and not blocked by the dashboard",
-        "Plugged in, and out of direct sun if you can: phones slow down when hot",
+        "横屏，后置摄像头朝向路面",
+        "固定在挡风玻璃上沿居中，避开雨刷遮挡区",
+        "镜头清洁，不被仪表台挡住",
+        "插上充电；尽量避开阳光直射：手机过热会变慢",
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { tips.forEach { CompactRow(Icons.Filled.CheckCircle, it) } }
 }
@@ -224,29 +224,29 @@ private fun Permissions(
 ) {
     val p = palette()
     SurfaceCard {
-        ListRow("Camera", "Required: sees the road", Icons.Filled.CameraAlt) { OnOff(cameraGranted, required = true) }
+        ListRow("摄像头", "必需：用于观察路面", Icons.Filled.CameraAlt) { OnOff(cameraGranted, required = true) }
         RowDivider()
-        ListRow("Location", "Recommended: your speed, from GPS", Icons.Filled.LocationOn) { OnOff(locationGranted) }
+        ListRow("定位", "建议开启：用 GPS 获取车速", Icons.Filled.LocationOn) { OnOff(locationGranted) }
         if (locationGranted) {
             RowDivider()
-            ListRow("Location switched on", "The Location setting in quick settings", Icons.Filled.MyLocation) { OnOff(locationOn) }
+            ListRow("定位已开启", "快捷设置里的定位开关", Icons.Filled.MyLocation) { OnOff(locationOn) }
         }
     }
     Spacer(Modifier.height(14.dp))
     when {
-        !cameraGranted || !locationGranted -> LyneButton("Allow access", onRequest, style = ButtonStyle.TONAL)
-        !locationOn -> LyneButton("Turn on location", onTurnOnLocation, style = ButtonStyle.TONAL, icon = Icons.Filled.MyLocation)
-        else -> StatusPill("All set", p.ok)
+        !cameraGranted || !locationGranted -> LyneButton("允许访问", onRequest, style = ButtonStyle.TONAL)
+        !locationOn -> LyneButton("开启定位", onTurnOnLocation, style = ButtonStyle.TONAL, icon = Icons.Filled.MyLocation)
+        else -> StatusPill("已就绪", p.ok)
     }
     if (cameraGranted && !locationGranted) {
-        Text("You can continue without location, but warnings will be limited.", color = p.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        Text("没有定位也能继续，但预警能力会受限。", color = p.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
 @Composable
 private fun OnOff(ok: Boolean, required: Boolean = false) {
     val p = palette()
-    StatusPill(if (ok) "Allowed" else if (required) "Needed" else "Off", if (ok) p.ok else p.caution)
+    StatusPill(if (ok) "已允许" else if (required) "必需" else "关闭", if (ok) p.ok else p.caution)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

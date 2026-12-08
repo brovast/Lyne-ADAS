@@ -41,7 +41,7 @@ class AnimalTest {
             assertTrue("caution fired", !cautAtZ.isNaN() && cautAtZ > 24f)
             assertTrue("critical fired with time to react", !critAtZ.isNaN() && critAtZ > 10f)
             assertTrue("one event per level", animalEvents.size <= 2)
-            assertTrue(animalEvents.all { it.message == "ANIMAL AHEAD" })
+            assertTrue(animalEvents.all { it.message == "注意动物" })
             assertTrue("never treated as pedestrian", events.none { it.type == AlertType.VRU })
         }
     }

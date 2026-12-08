@@ -22,11 +22,11 @@ import java.util.Locale
 @Composable
 fun ClipsScreen(clips: List<File>, onPlay: (File) -> Unit, onShare: (File) -> Unit, onClose: () -> Unit) {
     val p = palette()
-    LyneScaffold("Dashcam clips", onClose, subtitle = if (clips.isEmpty()) null else "${clips.size} saved · kept around critical warnings") {
+    LyneScaffold("录像片段", onClose, subtitle = if (clips.isEmpty()) null else "已保存 ${clips.size} 条 · 保留于严重预警前后") {
         if (clips.isEmpty()) {
             EmptyState(
-                Icons.Filled.VideocamOff, "No clips yet",
-                "With the event dashcam on (Settings › Camera), Lyne saves a short clip around every critical warning.",
+                Icons.Filled.VideocamOff, "还没有片段",
+                "开启事件录像后（设置 › 摄像头），Lyne 会在每次严重预警前后保存一段短片。",
             )
         } else {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
@@ -35,8 +35,8 @@ fun ClipsScreen(clips: List<File>, onPlay: (File) -> Unit, onShare: (File) -> Un
                         if (i > 0) RowDivider()
                         ListRow(stamp(f), "%.1f MB".format(f.length() / 1e6), Icons.Filled.Videocam, onClick = { onPlay(f) }) {
                             Row {
-                                IconButton(Icons.Filled.PlayArrow, "Play", p.accent, { onPlay(f) })
-                                IconButton(Icons.Filled.Share, "Share", p.text, { onShare(f) })
+                                IconButton(Icons.Filled.PlayArrow, "播放", p.accent, { onPlay(f) })
+                                IconButton(Icons.Filled.Share, "分享", p.text, { onShare(f) })
                             }
                         }
                     }

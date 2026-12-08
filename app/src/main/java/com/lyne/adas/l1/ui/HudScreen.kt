@@ -163,7 +163,7 @@ fun HudScreen(
                         color = p.accent, trackColor = p.surfaceAlt, strokeWidth = 3.dp,
                         modifier = Modifier.padding(top = 24.dp).size(28.dp),
                     )
-                    Text(state.error ?: "Starting camera…", color = p.textDim, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
+                    Text(state.error ?: "正在启动相机…", color = p.textDim, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
                 }
             }
         }

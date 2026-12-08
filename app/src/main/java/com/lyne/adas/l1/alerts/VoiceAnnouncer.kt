@@ -30,14 +30,14 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
         val minGap = if (severity == Severity.CRITICAL) 2500L else 6000L
         if (now - lastSaid[type.ordinal] < minGap) return
         val phrase = when (type) {
-            AlertType.FCW -> if (severity == Severity.CRITICAL) "Brake!" else "Vehicle ahead"
-            AlertType.VRU -> if (severity == Severity.CRITICAL) "Pedestrian!" else "Watch for pedestrians"
-            AlertType.HEADWAY -> "Keep distance"
-            AlertType.LDW -> "Lane"
-            AlertType.OVERSPEED -> speedLimit?.let { "Speed limit $it" } ?: "Slow down"
-            AlertType.STOP -> "Stop sign"
-            AlertType.LEAD_GO -> "Traffic moving"
-            AlertType.ANIMAL -> "Animal ahead"
+            AlertType.FCW -> if (severity == Severity.CRITICAL) "刹车！" else "前车"
+            AlertType.VRU -> if (severity == Severity.CRITICAL) "注意行人！" else "注意行人"
+            AlertType.HEADWAY -> "保持车距"
+            AlertType.LDW -> "车道偏离"
+            AlertType.OVERSPEED -> speedLimit?.let { "限速 $it" } ?: "减速"
+            AlertType.STOP -> "停止标志"
+            AlertType.LEAD_GO -> "车流恢复"
+            AlertType.ANIMAL -> "前方有动物"
         }
         lastSaid[type.ordinal] = now
         val mode = if (severity == Severity.CRITICAL) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD

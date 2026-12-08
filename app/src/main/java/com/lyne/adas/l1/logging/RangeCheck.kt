@@ -49,7 +49,7 @@ class RangeCheck(context: Context) {
 
     fun start(trueM: Float, nowMs: Long) {
         n = 0; sigmaSum = 0.0; startMs = nowMs
-        state = state.copy(trueM = trueM, running = true, progress = 0f, message = "Hold still… measuring")
+        state = state.copy(trueM = trueM, running = true, progress = 0f, message = "保持静止…正在测量")
     }
 
     fun cancel() { state = state.copy(running = false, progress = 0f, message = null) }

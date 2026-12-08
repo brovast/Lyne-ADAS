@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">Lyne ADAS</string>
-    <string name="perm_rationale_camera">Lyne ADAS needs the rear camera to detect vehicles, pedestrians and lane lines. This is the core safety function and cannot be disabled.</string>
-    <string name="perm_rationale_location">Location is used to read GPS speed for headway timing and overspeed warnings. Without it, speed-based warnings are degraded.</string>
+    <string name="perm_rationale_camera">Lyne ADAS 需要使用后置摄像头来识别车辆、行人与车道线。这是核心安全功能，无法关闭。</string>
+    <string name="perm_rationale_location">位置信息用于读取 GPS 车速，以计算车距计时和超速预警。不授权时，依赖车速的预警会降级。</string>
 </resources>

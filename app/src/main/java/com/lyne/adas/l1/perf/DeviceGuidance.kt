@@ -2,10 +2,10 @@ package com.lyne.adas.l1.perf
 
 /** A small, non-intrusive HUD hint about the phone itself (not the road). */
 enum class DeviceHint(val text: String) {
-    PLUG_IN("Plug in charger"),
-    PHONE_HOT("Phone hot — use a vent mount, keep out of sun"),
-    LOCATION_OFF("Location is off — turn it on for speed-aware warnings"),
-    NO_GPS("No GPS speed — warnings are limited"),
+    PLUG_IN("请插上充电器"),
+    PHONE_HOT("手机发热 — 请用出风口支架，避免暴晒"),
+    LOCATION_OFF("定位已关闭 — 请开启以启用速度相关预警"),
+    NO_GPS("无 GPS 速度 — 预警能力受限"),
 }
 
 /** Speed source health for the driver hint. */

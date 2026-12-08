@@ -33,20 +33,20 @@ fun CarReminderCard(
     onChoose: (BtDeviceChoice?) -> Unit,
 ) {
     val p = palette()
-    SectionLabel("Start with car")
+    SectionLabel("随车启动")
     SurfaceCard {
         SwitchRow(
-            "Remind me when my car connects",
-            "A notification when your car's Bluetooth connects; tap it to open Lyne",
+            "车辆连接时提醒我",
+            "车载蓝牙连接时发通知，点击即可打开 Lyne",
             enabled, Icons.Filled.DirectionsCar, onToggle,
         )
         if (status != null) Text(status, color = p.caution, fontSize = 12.sp, modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 10.dp))
         AnimatedVisibility(enabled) {
             val devices = remember(enabled) { pairedDevices() }
             Column(Modifier.padding(start = 66.dp, end = 16.dp, bottom = 14.dp)) {
-                Text("Which device is your car?", color = p.textDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+                Text("哪个设备是你的车？", color = p.textDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("Any car stereo", chosenAddress == null) { onChoose(null) }
+                    Chip("任意车载音响", chosenAddress == null) { onChoose(null) }
                     devices.forEach { d -> Chip(d.name, d.address.equals(chosenAddress, ignoreCase = true)) { onChoose(d) } }
                 }
             }

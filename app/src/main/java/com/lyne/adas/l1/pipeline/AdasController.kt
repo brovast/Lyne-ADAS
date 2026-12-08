@@ -154,7 +154,7 @@ class AdasController(
             analysisTarget = target,
             videoCapture = recorder?.buildUseCase(),
             onReady = { pushBase(resolved.tier, resolved.probeSummary()) },
-            onError = { t -> _state.value = _state.value.copy(error = t.message ?: "camera error", cameraReady = false) },
+            onError = { t -> _state.value = _state.value.copy(error = t.message ?: "摄像头出错", cameraReady = false) },
             onDashcamBound = { ok -> if (ok) recorder?.onBound() else recorder?.onBindFailed() },
         )
         pushBase(resolved.tier, resolved.probeSummary())
@@ -429,7 +429,7 @@ class AdasController(
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent, "Export ROVIX events").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent.createChooser(intent, "导出 ROVIX 事件数据").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (t: Throwable) {
             Log.w(TAG, "share rovix failed", t)
         }
@@ -442,8 +442,8 @@ class AdasController(
             .sortedByDescending { it.lastModified() }
     }
 
-    fun playClip(file: File) = openClip(file, Intent.ACTION_VIEW, "Play clip")
-    fun shareClip(file: File) = openClip(file, Intent.ACTION_SEND, "Share clip")
+    fun playClip(file: File) = openClip(file, Intent.ACTION_VIEW, "播放片段")
+    fun shareClip(file: File) = openClip(file, Intent.ACTION_SEND, "分享片段")
 
     private fun openClip(file: File, action: String, title: String) {
         if (!file.exists()) return
@@ -505,7 +505,7 @@ class AdasController(
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent, "Export accuracy data").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent.createChooser(intent, "导出精度数据").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (t: Throwable) { Log.w(TAG, "share csv failed", t) }
     }
 

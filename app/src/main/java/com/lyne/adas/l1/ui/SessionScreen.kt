@@ -46,19 +46,19 @@ fun SessionScreen(state: AdasUiState, onExport: () -> Unit, onOpenTrips: () -> U
     val p = palette()
     val s = state.session
     LyneScaffold(
-        "This drive", onClose,
-        actions = { IconButton(Icons.Filled.IosShare, "Export events", p.text, onExport) },
+        "本次行车", onClose,
+        actions = { IconButton(Icons.Filled.IosShare, "导出事件", p.text, onExport) },
     ) {
         Row(Modifier.fillMaxWidth().weight(1f).padding(top = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             // Left: stats and navigation.
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatTile("Duration", s?.let { fmtDuration(it.durationMs) } ?: "0:00", Modifier.weight(1f), Icons.Filled.Schedule)
-                    StatTile("Distance", s?.let { "%.1f km".format(it.distanceKm) } ?: "0.0 km", Modifier.weight(1f), Icons.Filled.Route)
+                    StatTile("时长", s?.let { fmtDuration(it.durationMs) } ?: "0:00", Modifier.weight(1f), Icons.Filled.Schedule)
+                    StatTile("里程", s?.let { "%.1f km".format(it.distanceKm) } ?: "0.0 km", Modifier.weight(1f), Icons.Filled.Route)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatTile("Top speed", s?.let { if (it.maxSpeedKph > 0f) "${it.maxSpeedKph.toInt()} km/h" else "—" } ?: "—", Modifier.weight(1f), Icons.Filled.Speed)
-                    StatTile("Warnings", s?.totalAlerts?.toString() ?: "0", Modifier.weight(1f), Icons.Filled.Warning)
+                    StatTile("最高车速", s?.let { if (it.maxSpeedKph > 0f) "${it.maxSpeedKph.toInt()} km/h" else "—" } ?: "—", Modifier.weight(1f), Icons.Filled.Speed)
+                    StatTile("预警", s?.totalAlerts?.toString() ?: "0", Modifier.weight(1f), Icons.Filled.Warning)
                 }
                 s?.alertCounts?.takeIf { it.isNotEmpty() }?.let { counts ->
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -66,20 +66,20 @@ fun SessionScreen(state: AdasUiState, onExport: () -> Unit, onOpenTrips: () -> U
                     }
                 }
                 SurfaceCard {
-                    ListRow("Trip history", "Past drives with route and warnings", Icons.Filled.History, onClick = onOpenTrips) {
+                    ListRow("行程历史", "过往行车的路线与预警", Icons.Filled.History, onClick = onOpenTrips) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.textDim)
                     }
                     RowDivider()
-                    ListRow("Dashcam clips", "Saved around critical warnings", Icons.Filled.Movie, onClick = onOpenClips) {
+                    ListRow("录像片段", "在严重预警前后保存", Icons.Filled.Movie, onClick = onOpenClips) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.textDim)
                     }
                 }
             }
             // Right: event log.
             SurfaceCard(Modifier.weight(1f), padding = false) {
-                Text("Warnings", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
+                Text("预警", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
                 if (state.recentEvents.isEmpty()) {
-                    EmptyState(Icons.Filled.NotificationsNone, "All quiet", "Warnings from this drive will appear here.")
+                    EmptyState(Icons.Filled.NotificationsNone, "一切正常", "本次行车的预警会显示在这里。")
                 } else {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
                         state.recentEvents.asReversed().forEach { e ->

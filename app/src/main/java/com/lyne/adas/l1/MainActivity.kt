@@ -258,8 +258,8 @@ class MainActivity : ComponentActivity() {
         carAddress.value = settings.carDeviceAddress
         carStatus.value = when {
             !wanted -> null
-            !btOk -> "Bluetooth permission is off, so Lyne cannot see your car connect. Allow \"Nearby devices\" for Lyne in system settings."
-            !CarConnectReceiver.canPostNotifications(this) -> "Notifications are blocked for Lyne, so the reminder cannot appear. Allow them in system settings."
+            !btOk -> "蓝牙权限处于关闭状态，Lyne 无法感知车辆连接。请在系统设置中为 Lyne 允许“附近的设备”权限。"
+            !CarConnectReceiver.canPostNotifications(this) -> "Lyne 的通知被禁用，提醒无法弹出。请在系统设置中允许通知。"
             else -> null
         }
     }
@@ -278,11 +278,11 @@ class MainActivity : ComponentActivity() {
         when {
             !CarConnectReceiver.hasBluetoothPermission(this) -> {
                 settings.carReminder = false; syncCarReminder()
-                carStatus.value = "Without the Bluetooth (\"Nearby devices\") permission Lyne cannot tell when your car connects. Reminder left off."
+                carStatus.value = "没有蓝牙（“附近的设备”）权限，Lyne 无法判断车辆何时连接。提醒已保持关闭。"
             }
             !CarConnectReceiver.canPostNotifications(this) -> {
                 settings.carReminder = false; syncCarReminder()
-                carStatus.value = "Without notification permission the reminder cannot appear. Reminder left off."
+                carStatus.value = "没有通知权限，提醒无法弹出。提醒已保持关闭。"
             }
             else -> enableCarReminder()
         }

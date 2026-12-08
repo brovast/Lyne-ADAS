@@ -57,66 +57,66 @@ fun CalibrationScreen(
     val last = 4
 
     Column(Modifier.fillMaxSize().background(p.background).padding(horizontal = 20.dp, vertical = 14.dp)) {
-        ScreenHeader("Calibration  ${step + 1}/${last + 1}", onClose)
+        ScreenHeader("标定  ${step + 1}/${last + 1}", onClose)
         Spacer(Modifier.height(10.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (step) {
                 0 -> {
-                    StepTitle("Mount the phone")
+                    StepTitle("固定手机")
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                         LevelBubble(state.mountPitchDeg, state.mountRollDeg)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             val pitch = state.mountPitchDeg
                             val roll = state.mountRollDeg
-                            Reading("Tilt (down)", pitch?.let { "%.1f°".format(it) } ?: "--", pitch != null && pitch in -2f..12f)
-                            Reading("Roll", "%.1f°".format(roll), abs(roll) < 3f)
+                            Reading("俯仰（向下）", pitch?.let { "%.1f°".format(it) } ?: "--", pitch != null && pitch in -2f..12f)
+                            Reading("横滚", "%.1f°".format(roll), abs(roll) < 3f)
                             Text(
-                                "Landscape, rear lens unobstructed, mounted firmly near the top-centre of the windshield. " +
-                                    "Aim slightly down so the road fills the lower half. Lyne measures tilt and roll from the gravity " +
-                                    "sensor and compensates automatically; keep roll small for best accuracy.",
+                                "横屏放置，后置镜头不被遮挡，牢牢固定在挡风玻璃上沿中间位置。" +
+                                    "略微向下对准，让路面占据画面下半部分。Lyne 会从重力" +
+                                    "传感器测量俯仰与横滚并自动补偿；横滚越接近水平，精度越高。",
                                 color = p.textDim, fontSize = 13.sp,
                             )
                         }
                     }
                 }
                 1 -> {
-                    StepTitle("Camera height")
-                    Text("Ground-plane ranging uses the camera's height above the road. Pick your vehicle, then fine-tune if you know the exact mount height.", color = p.textDim, fontSize = 13.sp)
+                    StepTitle("摄像头高度")
+                    Text("地面平面测距依赖摄像头离地高度。先选择车型；若已知支架的精确高度，可再微调。", color = p.textDim, fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         VehiclePreset.entries.forEach { v -> Chip(v.label, state.vehiclePreset == v) { onSetHeight(v.cameraHeightM, v) } }
                     }
-                    SliderRow("Mount height (m)", state.cameraHeightM, 0.8f, 3.0f) { onSetHeight(it, null) }
-                    Text("Auto-calibration then refines it from passing cars (currently ×${"%.2f".format(state.fusion?.heightScale ?: 1f)}).", color = p.textDim, fontSize = 12.sp)
+                    SliderRow("支架高度（m）", state.cameraHeightM, 0.8f, 3.0f) { onSetHeight(it, null) }
+                    Text("随后自动标定会用车流不断修正（当前 ×${"%.2f".format(state.fusion?.heightScale ?: 1f)}）。", color = p.textDim, fontSize = 12.sp)
                 }
                 2 -> {
-                    StepTitle("Field of view")
-                    Text("Source: ${if (intr.fromDevice) "camera hardware (active array)" else "default; your phone didn't report it"}", color = p.textDim, fontSize = 12.sp)
+                    StepTitle("视场角")
+                    Text("来源：${if (intr.fromDevice) "摄像头硬件（有效像素阵列）" else "默认值；你的手机没有上报"}", color = p.textDim, fontSize = 12.sp)
                     Text("${"%.1f".format(intr.horizontalFovDeg)}°", color = p.text, fontSize = 36.sp, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Chip("–1°", false) { onSetFov(intr.horizontalFovDeg - 1f) }
                         Chip("+1°", false) { onSetFov(intr.horizontalFovDeg + 1f) }
-                        Chip("RESET", false) { onSetFov(null) }
+                        Chip("重置", false) { onSetFov(null) }
                     }
-                    Text("Only change this if your phone uses a wide or zoom lens for the main camera.", color = p.textDim, fontSize = 12.sp)
+                    Text("仅当主摄使用广角或变焦镜头时才需要改动这一项。", color = p.textDim, fontSize = 12.sp)
                 }
                 3 -> RangeCheckStep(state, onStartRangeCheck, onSetScale, onShareAccuracy)
                 else -> {
-                    StepTitle("Auto-calibration")
+                    StepTitle("自动标定")
                     SwitchRow(
-                        "Learn from traffic",
-                        "Compares ground-plane and size-based distances across many ordinary cars and slowly corrects the camera height. Fully on-device.",
+                        "车流学习",
+                        "在许多普通车辆上比对地面平面测距与尺寸测距，逐步修正摄像头高度。全程在本机运行。",
                         state.autoCalEnabled, onSetAutoCal,
                     )
                     val conf = state.fusion?.autoCalConfidence ?: 0f
-                    Text("Progress: ${(conf * 100).toInt()}%   height ×${"%.2f".format(state.fusion?.heightScale ?: 1f)}", color = p.text, fontSize = 14.sp)
-                    PillButton("RESET LEARNED VALUES", p.caution, onResetAutoCal)
-                    Text("Distances are estimates with an uncertainty shown as ±. Low-confidence estimates never raise a hard alert.", color = p.textDim, fontSize = 12.sp)
+                    Text("进度：${(conf * 100).toInt()}%   高度 ×${"%.2f".format(state.fusion?.heightScale ?: 1f)}", color = p.text, fontSize = 14.sp)
+                    PillButton("重置学习数据", p.caution, onResetAutoCal)
+                    Text("距离是带 ± 不确定度的估计值。置信度低的估计不会触发硬预警。", color = p.textDim, fontSize = 12.sp)
                 }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            if (step > 0) PillButton("BACK", p.textDim) { step-- } else Spacer(Modifier.width(1.dp))
-            if (step < last) PillButton("NEXT", p.accent) { step++ } else PillButton("DONE", p.accent, onClose)
+            if (step > 0) PillButton("上一步", p.textDim) { step-- } else Spacer(Modifier.width(1.dp))
+            if (step < last) PillButton("下一步", p.accent) { step++ } else PillButton("完成", p.accent, onClose)
         }
     }
 }
@@ -170,14 +170,14 @@ private fun RangeCheckStep(
     val p = palette()
     val rc = state.rangeCheck
     var trueM by remember { mutableFloatStateOf(10f) }
-    StepTitle("Range check (parked)")
+    StepTitle("静止测距校验")
     Text(
-        "Park behind a car and measure from its rear bumper to your PHONE (tape or laser). " +
-            "Pick that distance and record. Repeat at a few gaps (5–40 m) for a full picture.",
+        "把车停在目标车后方，量出从对方后保险杠到手机的距离（卷尺或激光测距仪）。" +
+            "选定该距离后开始记录。在 5–40 m 的几个间距上重复，可得到更完整的结论。",
         color = p.textDim, fontSize = 13.sp,
     )
     val live = state.fusion?.leadDistanceM
-    Text(live?.let { "Live lead: ${"%.1f".format(it)} m" + (state.fusion?.leadSigmaM?.let { s -> "  ±${"%.1f".format(s)}" } ?: "") } ?: "No lead vehicle in view",
+    Text(live?.let { "实时前车：${"%.1f".format(it)} m" + (state.fusion?.leadSigmaM?.let { s -> "  ±${"%.1f".format(s)}" } ?: "") } ?: "视野中没有前车",
         color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(5f, 10f, 15f, 20f, 30f, 40f).forEach { d -> Chip("${d.toInt()} m", trueM == d) { trueM = d } }
@@ -187,32 +187,32 @@ private fun RangeCheckStep(
         Text("${"%.1f".format(trueM)} m", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Chip("+0.5", false) { trueM = (trueM + 0.5f).coerceAtMost(120f) }
         Spacer(Modifier.width(8.dp))
-        if (rc.running) Text("Recording ${(rc.progress * 100).toInt()}%", color = p.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        else PillButton("RECORD 5 s", p.accent) { onStart(trueM) }
+        if (rc.running) Text("记录中 ${(rc.progress * 100).toInt()}%", color = p.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        else PillButton("记录 5 s", p.accent) { onStart(trueM) }
     }
     rc.message?.let { Text(it, color = p.caution, fontSize = 13.sp) }
     rc.last?.let { r ->
         val good = kotlin.math.abs(r.errorPct) <= 10f
         Text(
-            "Measured ${"%.1f".format(r.medianM)} m vs ${"%.1f".format(r.trueM)} m  →  ${"%+.1f".format(r.errorM)} m (${"%+.0f".format(r.errorPct)}%)" +
-                "   spread ${"%.1f".format(r.p10M)}–${"%.1f".format(r.p90M)} m",
+            "实测 ${"%.1f".format(r.medianM)} m，对比 ${"%.1f".format(r.trueM)} m  →  ${"%+.1f".format(r.errorM)} m (${"%+.0f".format(r.errorPct)}%)" +
+                "   分布 ${"%.1f".format(r.p10M)}–${"%.1f".format(r.p90M)} m",
             color = if (good) p.ok else p.caution, fontSize = 14.sp, fontWeight = FontWeight.Bold,
         )
     }
     if (rc.history.size > 1) {
         val mae = rc.history.map { kotlin.math.abs(it.errorM) }.average()
-        Text("${rc.history.size} checks · mean abs error ${"%.1f".format(mae)} m", color = p.text, fontSize = 13.sp)
+        Text("${rc.history.size} 次校验 · 平均绝对误差 ${"%.1f".format(mae)} m", color = p.text, fontSize = 13.sp)
         rc.history.takeLast(6).forEach { r ->
             Text("${"%.1f".format(r.trueM)} m → ${"%.1f".format(r.medianM)} m (${"%+.0f".format(r.errorPct)}%)", color = p.textDim, fontSize = 12.sp)
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Fine-tune:", color = p.textDim, fontSize = 12.sp)
+        Text("微调：", color = p.textDim, fontSize = 12.sp)
         Chip("–3%", false) { onSetScale(0.97f) }
         Chip("+3%", false) { onSetScale(1.03f) }
-        Chip("RESET", false) { onSetScale(1.0f) }
+        Chip("重置", false) { onSetScale(1.0f) }
         Text("×${"%.2f".format(state.distanceScale)}", color = p.textDim, fontSize = 12.sp)
     }
-    PillButton("SHARE RESULTS (CSV)", p.text, onShare)
-    Text("Analyse on a computer with tools/validate_accuracy.py static rangecheck.csv", color = p.textDim, fontSize = 11.sp)
+    PillButton("分享结果 (CSV)", p.text, onShare)
+    Text("可在电脑上用 tools/validate_accuracy.py static rangecheck.csv 分析", color = p.textDim, fontSize = 11.sp)
 }
