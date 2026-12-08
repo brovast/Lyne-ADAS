@@ -120,6 +120,9 @@ dependencies {
     implementation(libs.androidx.camera.video)
 
     implementation(libs.androidx.car.app)
+    // Same artifact car-app already pulls at runtime; declared explicitly so CameraX keeps
+    // com.google.common.util.concurrent.ListenableFuture on the compile classpath.
+    implementation(libs.guava)
 
     implementation(libs.play.services.location)
     implementation(libs.androidx.datastore.preferences)

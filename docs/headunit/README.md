@@ -63,6 +63,12 @@
 2. 若是 UVC：在这条分支上新增一个采集源（USB 授权 → 打开 UVC 设备 → 取 YUV/MJPEG 帧 → 转成现有 `CameraFrame`），`FrameAnalyzer` 之后的推理、跟踪、融合、HUD 全部复用，不用改主线算法。
 3. 若是私有通道：需要厂商提供的 SDK 或 HAL 文档，代码侧无法自行解决。
 
+## 一个踩过的坑：car-app 的 Guava 会打掉 CameraX
+
+`androidx.car.app:app:1.7.0` 的 POM 里带 `com.google.guava:guava:31.1-android`（runtime scope），而 Guava 会把 `com.google.guava:listenablefuture` 顶成那个**空的** `9999.0-empty-to-avoid-conflict-with-guava` 桩包。CameraX 的 `ProcessCameraProvider` API 返回 `ListenableFuture`，一旦这个类从**编译**类路径消失，`CameraController.kt` 会报一片 `Unresolved reference: addListener / bindToLifecycle / unbindAll`——看起来像 CameraX 坏了，实际是依赖冲突。
+
+修法（本分支已做）：把 `com.google.guava:guava:31.1-android` 显式声明为 `implementation`，让 `ListenableFuture` 重新出现在编译类路径上；它本来就是运行时已有的构件，不新增体积。同时给 R8 加了 `-dontwarn com.google.common.**`。
+
 ## 与主线的关系
 
 - 这条分支不改 `main` 的任何行为；合并与否由你决定，主线（v2.3）保持干净。
