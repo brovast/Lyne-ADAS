@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Shield
@@ -65,6 +66,7 @@ fun SettingsScreen(
     onSetTier: (DeviceTier?) -> Unit,
     onSetDayNight: (DayNightMode) -> Unit,
     onTogglePerf: () -> Unit,
+    onToggleKeepScreenOn: () -> Unit,
     onShareAccuracyLog: () -> Unit,
     onClose: () -> Unit,
     onOpenCalibration: () -> Unit = {},
@@ -97,6 +99,11 @@ fun SettingsScreen(
             SectionLabel("显示")
             SurfaceCard {
                 ListRow("主题", "自动：跟随车外光线", Icons.Filled.DarkMode)
+                SwitchRow(
+                    "运行时保持屏幕常亮",
+                    "驾驶界面显示期间不自动熄屏；关闭后按系统休眠时间熄屏",
+                    state.keepScreenOn, Icons.Filled.LightMode,
+                ) { onToggleKeepScreenOn() }
                 FlowRow(
                     Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),

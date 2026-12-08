@@ -59,6 +59,7 @@ class SettingsStore(context: Context) {
             videoTestMode = prefs.getBoolean(K_VIDEO, d.videoTestMode),
             videoTestSpeedKph = prefs.getInt(K_VIDEO_SPD, d.videoTestSpeedKph),
             showPerfOverlay = prefs.getBoolean(K_PERF, d.showPerfOverlay),
+            keepScreenOn = prefs.getBoolean(K_KEEP_SCREEN, d.keepScreenOn),
             emitRovixSidecar = prefs.getBoolean(K_ROVIX, d.emitRovixSidecar),
             dashcamEnabled = prefs.getBoolean(K_DASH, d.dashcamEnabled),
             voiceAlerts = prefs.getBoolean(K_VOICE, d.voiceAlerts),
@@ -73,7 +74,7 @@ class SettingsStore(context: Context) {
             .putFloat(K_SCORE, c.objectScoreThreshold).putInt(K_OVSP, c.overspeedToleranceKph)
             .putFloat(K_EGO, c.egoPathHalfWidthFrac)
             .putBoolean(K_INJECT, c.debugInjectSynthetic)
-            .putBoolean(K_VIDEO, c.videoTestMode).putInt(K_VIDEO_SPD, c.videoTestSpeedKph).putBoolean(K_PERF, c.showPerfOverlay)
+            .putBoolean(K_VIDEO, c.videoTestMode).putInt(K_VIDEO_SPD, c.videoTestSpeedKph).putBoolean(K_PERF, c.showPerfOverlay).putBoolean(K_KEEP_SCREEN, c.keepScreenOn)
             .putBoolean(K_ROVIX, c.emitRovixSidecar).putBoolean(K_DASH, c.dashcamEnabled)
             .putBoolean(K_VOICE, c.voiceAlerts).putBoolean(K_ACCLOG, c.accuracyLog)
             .apply()
@@ -105,6 +106,7 @@ class SettingsStore(context: Context) {
         private const val K_EGO = "ego_half"
         private const val K_INJECT = "inject"
         private const val K_PERF = "perf"
+        private const val K_KEEP_SCREEN = "keep_screen_on"
         private const val K_ROVIX = "rovix"
         private const val K_DASH = "dashcam"
         private const val K_VIDEO = "video_test"

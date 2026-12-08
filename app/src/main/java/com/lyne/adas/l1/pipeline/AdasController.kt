@@ -368,6 +368,7 @@ class AdasController(
             dayNightMode = dayNightMode,
             sensitivity = settings.sensitivity,
             showPerf = config.showPerfOverlay,
+            keepScreenOn = config.keepScreenOn,
             cameraHeightM = cameraHeightM,
             vehiclePreset = calibration.vehiclePreset,
             autoCalEnabled = calibration.autoCalEnabled,
@@ -406,6 +407,12 @@ class AdasController(
         config = config.copy(showPerfOverlay = !config.showPerfOverlay)
         settings.saveConfig(config)
         _state.value = _state.value.copy(showPerf = config.showPerfOverlay)
+    }
+
+    fun toggleKeepScreenOn() {
+        config = config.copy(keepScreenOn = !config.keepScreenOn)
+        settings.saveConfig(config)
+        _state.value = _state.value.copy(keepScreenOn = config.keepScreenOn)
     }
 
     /** Location was granted while running (asked after start): begin GPS speed updates now. */

@@ -31,6 +31,8 @@ data class AdasUiState(
     val dayNightMode: DayNightMode = DayNightMode.AUTO,
     val sensitivity: SensitivityPreset = SensitivityPreset.NORMAL,
     val showPerf: Boolean = false,
+    /** Window flag: keep the display awake while a drive is on screen. */
+    val keepScreenOn: Boolean = true,
     val session: SessionStats? = null,
     val recentEvents: List<AdasEvent> = emptyList(),
     // Geometry / calibration
