@@ -29,6 +29,7 @@ class FrameAnalyzer(
     val displayHeight: Int get() = converter.displayHeight
 
     override fun analyze(image: ImageProxy) {
+        perf.frameArrived()
         val id = frameId++
         // Sensor exposure timestamp: true inter-frame dt for rate estimates (not processing time).
         val ts = image.imageInfo.timestamp.takeIf { it > 0L } ?: System.nanoTime()
@@ -39,22 +40,33 @@ class FrameAnalyzer(
                 onStats.invoke(stats)
             } catch (t: Throwable) { Log.w("FrameAnalyzer", "stats failed", t) }
         }
-        if (!scheduler.wantsFrame()) { image.close(); return } // paced: skip the conversion too
+        if (!scheduler.wantsFrame()) {
+            perf.framePaced()
+            image.close()
+            return // paced: skip the conversion too
+        }
         val dst = pool.acquire()
         if (dst == null) {
-            perf.frameDropped()
+            perf.frameNoBuffer()
             image.close()
             return
         }
+        // The RGBA copy + rotate/scale is real per-frame work on THIS thread and used to be invisible in
+        // the overlay, which made the pipeline look faster than it is.
+        val convertStart = System.nanoTime()
+        var converted = true
         try {
             converter.convert(image, dst, image.imageInfo.rotationDegrees)
         } catch (t: Throwable) {
+            converted = false
             Log.e("FrameAnalyzer", "convert failed", t)
-            pool.release(dst)
-            image.close()
-            return
         } finally {
             image.close()
+            perf.stage("convert", System.nanoTime() - convertStart)
+        }
+        if (!converted) {
+            pool.release(dst)
+            return
         }
 
         val frame = CameraFrame(dst, timestampNs = ts, rotationDegrees = 0, frameId = id)

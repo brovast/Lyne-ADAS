@@ -320,7 +320,19 @@ class AdasController(
             r.laneSource.name, ll.confidence, if (ll.hasLeft) "%.1f".format(ll.leftM) else "-",
             if (ll.hasRight) "%.1f".format(ll.rightM) else "-", r.laneOffset?.let { "%.2f".format(it) } ?: "-",
             (r.topMessage ?: "-") + (if (r.leadBraking) " [BRK]" else ""),
-            diagEvents.toString().trim().ifEmpty { "-" }, objs) + " | " + gpsDiag())
+            diagEvents.toString().trim().ifEmpty { "-" }, objs) + " | " + gpsDiag() + " | " + perfDiag())
+    }
+
+    /** Frame accounting for the same log line: camera rate, conversion cost, pacing vs capacity drops. */
+    private fun perfDiag(): String {
+        val s = perf.snapshot()
+        return "cam=%.1f conv=%sms obj=%sms total=%sms skip=%d drop=%d nobuf=%d".format(
+            s.cameraFps,
+            s.stageMs["convert"]?.let { "%.0f".format(it) } ?: "-",
+            s.stageMs["object"]?.let { "%.0f".format(it) } ?: "-",
+            "%.0f".format(s.totalMs),
+            s.pacedSkipped, s.droppedFrames, s.noBufferFrames,
+        )
     }
 
     /** One-line GPS health for `adb logcat | grep Lyne/Diag`: source, health, used/in-view sats. */

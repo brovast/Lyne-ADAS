@@ -11,6 +11,12 @@ data class PerfSnapshot(
     val stageMs: Map<String, Float>,
     val droppedFrames: Long,
     val processedFrames: Long,
+    /** Frames the camera actually handed the analyzer (exposure-rate truth). */
+    val cameraFps: Float = 0f,
+    /** Frames skipped by the duty-cycle gate before any conversion work. */
+    val pacedSkipped: Long = 0,
+    /** Frames dropped because the image pool was empty. */
+    val noBufferFrames: Long = 0,
     val heapUsedMb: Int,
     val heapMaxMb: Int,
     val backend: Backend,
@@ -31,8 +37,12 @@ class PerfMonitor {
     @Volatile private var fpsEma = 0f
     @Volatile private var totalMsEma = 0f
     @Volatile private var lastFrameNs = 0L
+    @Volatile private var cameraFpsEma = 0f
+    @Volatile private var lastArrivalNs = 0L
     private val processed = AtomicLong(0)
     private val dropped = AtomicLong(0)
+    private val paced = AtomicLong(0)
+    private val noBuffer = AtomicLong(0)
 
     // Set by the controller; surfaced in the snapshot.
     @Volatile var backend: Backend = Backend.XNNPACK_CPU
@@ -46,6 +56,29 @@ class PerfMonitor {
 
     fun frameSubmitted() {}
 
+    /**
+     * A frame arrived from the camera. The interval between arrivals is the only honest camera frame
+     * rate we can see: it separates "the camera delivers 30 fps" from "we only process 15 of them".
+     */
+    fun frameArrived() {
+        val now = System.nanoTime()
+        if (lastArrivalNs != 0L) {
+            val intervalMs = (now - lastArrivalNs) / 1_000_000f
+            if (intervalMs > 0f) {
+                val instFps = 1000f / intervalMs
+                cameraFpsEma = if (cameraFpsEma == 0f) instFps else cameraFpsEma + alpha * (instFps - cameraFpsEma)
+            }
+        }
+        lastArrivalNs = now
+    }
+
+    /** Frame skipped by the duty-cycle gate (pacing), not a capacity drop. */
+    fun framePaced() { paced.incrementAndGet() }
+
+    /** Frame lost because the bitmap pool was empty. */
+    fun frameNoBuffer() { noBuffer.incrementAndGet() }
+
+    /** Frame lost because the inference queue was full (real capacity drop). */
     fun frameDropped() { dropped.incrementAndGet() }
 
     fun stage(name: String, nanos: Long) {
@@ -81,6 +114,9 @@ class PerfMonitor {
             stageMs = HashMap(stageEma),
             droppedFrames = dropped.get(),
             processedFrames = processed.get(),
+            cameraFps = cameraFpsEma,
+            pacedSkipped = paced.get(),
+            noBufferFrames = noBuffer.get(),
             heapUsedMb = usedMb,
             heapMaxMb = maxMb,
             backend = backend,

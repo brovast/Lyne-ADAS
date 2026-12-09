@@ -230,9 +230,12 @@ fun PerfPanel(perf: PerfSnapshot) {
         horizontalAlignment = Alignment.End,
     ) {
         Text("${"%.1f".format(perf.fps)} FPS", color = p.ok, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text("总 ${"%.0f".format(perf.totalMs)}ms  目标 ${stage(perf, "object")} 车道 ${stage(perf, "lane")}", color = p.textDim, fontSize = 10.sp)
-        Text("丢帧 ${perf.droppedFrames}  内存 ${perf.heapUsedMb}/${perf.heapMaxMb}MB  温 ${perf.thermal}", color = p.textDim, fontSize = 10.sp)
-        Text("车道线 ${stage(perf, "lines")}ms  标志 ${stage(perf, "sign")}  降级 ${perf.degradeLabel}",
+        // Camera arrival rate vs processed rate is the number that tells whether the ceiling is the
+        // camera, the conversion or the models - the old panel could not distinguish them.
+        Text("相机 ${"%.0f".format(perf.cameraFps)} · 转换 ${stage(perf, "convert")}ms · 总 ${"%.0f".format(perf.totalMs)}ms", color = p.textDim, fontSize = 10.sp)
+        Text("目标 ${stage(perf, "object")} · 车道 ${stage(perf, "lane")} · 车道线 ${stage(perf, "lines")} · 标志 ${stage(perf, "sign")}", color = p.textDim, fontSize = 10.sp)
+        Text("节流跳过 ${perf.pacedSkipped} · 容量丢帧 ${perf.droppedFrames} · 无缓冲 ${perf.noBufferFrames}", color = p.textDim, fontSize = 10.sp)
+        Text("内存 ${perf.heapUsedMb}/${perf.heapMaxMb}MB · 温 ${perf.thermal} · 降级 ${perf.degradeLabel}",
             color = if (perf.degradeLevel > 0) p.caution else p.textDim, fontSize = 10.sp)
     }
 }
