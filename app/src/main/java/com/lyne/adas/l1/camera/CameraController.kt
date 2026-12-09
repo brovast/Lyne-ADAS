@@ -3,6 +3,8 @@ package com.lyne.adas.l1.camera
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
+import androidx.camera.camera2.interop.Camera2Interop
 import android.os.Build
 import android.util.Size
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -101,6 +103,28 @@ class CameraController(
         return CameraChoice(camera2.cameraId, info.lensFacing == CameraSelector.LENS_FACING_BACK, focal)
     }
 
+    /**
+     * The AE frame-rate range to request for this camera: the chosen one, or null when the device
+     * offers nothing usable (or no rate was asked for).
+     */
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun requestFpsRange(cameraId: String?, targetFps: Int, cp: ProcessCameraProvider): IntRange? {
+        if (targetFps <= 0) return null
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return null
+        val id = cameraId ?: runCatching {
+            cp.availableCameraInfos.firstOrNull { it.lensFacing == CameraSelector.LENS_FACING_BACK }
+                ?.let { Camera2CameraInfo.from(it).cameraId }
+        }.getOrNull() ?: return null
+        val ranges = runCatching {
+            manager.getCameraCharacteristics(id)
+                .get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                ?.map { it.lower..it.upper }
+        }.getOrNull() ?: return null
+        val chosen = CameraFpsRange.choose(ranges, targetFps)
+        if (chosen == null) Log.w(TAG, "camera $id exposes no AE fps range; keeping the default rate")
+        return chosen
+    }
+
     /** The saved camera, or the default back camera when it is missing / unset. */
     @OptIn(ExperimentalCamera2Interop::class)
     private fun selectorFor(cp: ProcessCameraProvider, cameraId: String?): CameraSelector {
@@ -125,6 +149,8 @@ class CameraController(
         onError: (Throwable) -> Unit = {},
         onDashcamBound: (Boolean) -> Unit = {},
         cameraId: String? = null,
+        /** AE target frame rate to request (0 = leave the camera alone). */
+        targetFps: Int = 0,
     ) {
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
@@ -141,11 +167,21 @@ class CameraController(
                         ResolutionStrategy(analysisTarget, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
                     ).build()
 
-                val analysis = ImageAnalysis.Builder()
+                val fpsRange = requestFpsRange(cameraId, targetFps, cp)
+                val analysisBuilder = ImageAnalysis.Builder()
                     .setResolutionSelector(resolution)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-                    .build()
+                if (fpsRange != null) {
+                    // The camera, not the models, is often the ceiling: ask for a faster AE range so the
+                    // pipeline can actually see more than 30 frames per second.
+                    Camera2Interop.Extender(analysisBuilder).setCaptureRequestOption(
+                        CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
+                        android.util.Range(fpsRange.first, fpsRange.last),
+                    )
+                    Log.i(TAG, "analysis AE fps range=${fpsRange.first}..${fpsRange.last}")
+                }
+                val analysis = analysisBuilder.build()
                     .also { it.setAnalyzer(analyzerExecutor, analyzer) }
 
                 var selector = selectorFor(cp, cameraId)
@@ -186,8 +222,15 @@ class CameraController(
                 onReady()
                 onDashcamBound(dashcamBound)
             } catch (t: Throwable) {
-                Log.e(TAG, "camera start failed", t)
-                onError(t)
+                if (targetFps > 0) {
+                    // 60 fps + preview + video is more than some HALs will accept: drop the request and retry
+                    // once, so the app still runs at the device's default rate.
+                    Log.w(TAG, "bind with ${targetFps}fps failed; retrying without the frame-rate request", t)
+                    start(previewView, analyzer, analysisTarget, videoCapture, onReady, onError, onDashcamBound, cameraId, 0)
+                } else {
+                    Log.e(TAG, "camera start failed", t)
+                    onError(t)
+                }
             }
         }, ContextCompat.getMainExecutor(context))
     }

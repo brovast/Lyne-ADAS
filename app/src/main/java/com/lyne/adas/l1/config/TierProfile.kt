@@ -39,6 +39,8 @@ data class TierProfile(
     val inferenceQueueDepth: Int = 1,
     /** Thermal policy for this tier: STANDARD, or LENIENT for the opt-in beast mode. */
     val thermalGuard: ThermalGuard = ThermalGuard.STANDARD,
+    /** AE target frame rate to request from the camera; 0 = leave the device default (usually 30). */
+    val cameraTargetFps: Int = 0,
 ) {
     companion object {
         /**
@@ -66,6 +68,7 @@ data class TierProfile(
             features = FeatureFlags.ALL,
             inferenceQueueDepth = 3,
             thermalGuard = ThermalGuard.LENIENT,
+            cameraTargetFps = 60, // ask the camera for 60 fps: the pipeline is otherwise capped at 30
         )
 
         val TIER_A = TierProfile(

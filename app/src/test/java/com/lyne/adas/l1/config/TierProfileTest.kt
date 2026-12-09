@@ -28,6 +28,11 @@ class TierProfileTest {
         assertTrue("three frames in flight", s.inferenceQueueDepth >= 3)
         assertTrue("every other tier still paces itself", DeviceTier.entries.filter { it != DeviceTier.S }.all { TierProfile.forTier(it).targetFps > 0 })
         assertEquals("the beast mode also relaxes the thermal guard", ThermalGuard.LENIENT, s.thermalGuard)
+        assertEquals("and asks the camera for 60 fps", 60, s.cameraTargetFps)
+        assertTrue(
+            "no other tier overrides the camera rate",
+            DeviceTier.entries.filter { it != DeviceTier.S }.all { TierProfile.forTier(it).cameraTargetFps == 0 },
+        )
         assertTrue(
             "normal tiers keep the standard guard",
             DeviceTier.entries.filter { it != DeviceTier.S }.all { TierProfile.forTier(it).thermalGuard == ThermalGuard.STANDARD },

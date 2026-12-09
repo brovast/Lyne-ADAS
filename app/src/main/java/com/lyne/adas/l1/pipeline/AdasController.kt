@@ -163,6 +163,7 @@ class AdasController(
             onError = { t -> _state.value = _state.value.copy(error = t.message ?: "摄像头出错", cameraReady = false) },
             onDashcamBound = { ok -> if (ok) recorder?.onBound() else recorder?.onBindFailed() },
             cameraId = settings.cameraId,
+            targetFps = profile.cameraTargetFps,
         )
         _state.value = _state.value.copy(cameraId = settings.cameraId)
         camera.availableCameras { list -> _state.value = _state.value.copy(cameras = list) }
