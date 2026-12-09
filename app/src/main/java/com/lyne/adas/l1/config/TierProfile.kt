@@ -3,12 +3,20 @@ package com.lyne.adas.l1.config
 /** Preferred inference backend order; the engine still validates and falls back. */
 enum class BackendPreference { NNAPI_THEN_GPU, GPU_THEN_NNAPI, XNNPACK_ONLY }
 
+/**
+ * How hard thermal management may cut the pipeline. LENIENT only reacts at CRITICAL and never trades
+ * the object model (it is the 狂暴 tier's explicit "squeeze the phone" deal; the OS still throttles).
+ */
+enum class ThermalGuard { STANDARD, LENIENT }
+
 /** Bitmap config used for the downscaled detection frame. RGB565 halves memory bandwidth. */
 enum class PixelFormat { ARGB_8888, RGB_565 }
 
 /**
  * All per-tier tuning lives here as data so behaviour is declarative and runtime-tunable,
  * never scattered through the pipeline. Cadence values are "run every Nth frame"; 0 = disabled.
+ * [targetFps] <= 0 means "no pacing at all" (the 狂暴 mode): the pipeline runs every frame the camera
+ * delivers and only the queue depth can hold work back.
  */
 data class TierProfile(
     val tier: DeviceTier,
@@ -29,17 +37,23 @@ data class TierProfile(
     val features: FeatureFlags,
     /** Max in-flight frames before the analyzer drops (counts as a dropped frame). */
     val inferenceQueueDepth: Int = 1,
+    /** Thermal policy for this tier: STANDARD, or LENIENT for the opt-in beast mode. */
+    val thermalGuard: ThermalGuard = ThermalGuard.STANDARD,
 ) {
     companion object {
         /**
-         * Unlocked / 狂暴: never auto-selected, only forced from the developer options. Biggest
-         * analysis frame, every detector on every frame, deepest queue and all six CPU threads.
-         * Thermal throttling still applies - the point is to hit the hardware ceiling before it does.
+         * Unlocked / 狂暴: never auto-selected, only forced from the developer options.
+         *
+         * Everything artificial is removed rather than tuned: no frame pacing at all (targetFps = 0),
+         * every detector on every frame, the biggest analysis frame, three frames in flight so the
+         * analyzer never waits for the worker, and all CPU threads. Whatever the device cannot keep up
+         * with shows up as capacity drops in the perf overlay - that is the honest hardware ceiling.
+         * Thermal throttling still applies: this squeezes the phone, it does not burn it.
          */
         val TIER_S = TierProfile(
             tier = DeviceTier.S,
             inputResolution = 512,
-            targetFps = 60,
+            targetFps = 0, // unlimited: no duty-cycle pacing
             objectCadence = 1,
             laneCadence = 1,
             signCadence = 1,
@@ -50,7 +64,8 @@ data class TierProfile(
             useSegModel = true,
             allowDashcam = true,
             features = FeatureFlags.ALL,
-            inferenceQueueDepth = 2,
+            inferenceQueueDepth = 3,
+            thermalGuard = ThermalGuard.LENIENT,
         )
 
         val TIER_A = TierProfile(

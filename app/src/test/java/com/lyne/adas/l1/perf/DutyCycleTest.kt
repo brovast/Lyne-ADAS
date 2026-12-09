@@ -34,6 +34,17 @@ class DutyCycleTest {
         assertEquals(Pace.STOPPED, d.update(0f, 10_000L))
     }
 
+    @Test fun zeroTargetFpsMeansNoPacingAtAll() {
+        val d = DutyCycle(targetFps = 0)
+        assertEquals(Pace.MOVING, d.update(Float.NaN, 0L))
+        assertEquals(0L, d.objIntervalMs())
+        assertEquals(0L, d.segIntervalMs())
+        // Even stopped in traffic the beast mode keeps running flat out.
+        d.update(0f, 0L); d.update(0f, 5_000L)
+        assertEquals(Pace.STOPPED, d.pace)
+        assertEquals(0L, d.objIntervalMs())
+    }
+
     @Test fun losingGpsWhileStoppedGoesBackToFullRate() {
         val d = DutyCycle(15)
         d.update(0f, 0L); d.update(0f, 4_000L)

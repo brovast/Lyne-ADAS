@@ -47,6 +47,12 @@ class ThermalPolicy(
     private val canUseSmallModel: Boolean,
     private val coolHoldMs: Long = 20_000L,
     private val lowFpsHoldMs: Long = 5_000L,
+    /** Thermal status from which degradation starts; below it the pipeline runs untouched. */
+    private val guardFromStatus: Int = STATUS_MODERATE,
+    /** Highest level this tier accepts (the 狂暴 mode stops at 2: signs off, seg halved). */
+    private val maxLevel: Int = MAX_LEVEL,
+    /** Whether a sustained low frame rate may add levels on top of the OS status. */
+    private val allowFpsPenalty: Boolean = true,
 ) {
     var level = 0
         private set
@@ -62,7 +68,7 @@ class ThermalPolicy(
         private set
 
     fun update(thermalStatus: Int, fps: Float, nowMs: Long): DegradationPlan {
-        val base = baseLevel(thermalStatus)
+        val base = if (thermalStatus >= guardFromStatus) baseLevel(thermalStatus) else 0
         val hasFps = fps > 0f && !fps.isNaN()
 
         if (hasFps && thermalStatus <= STATUS_LIGHT && level == 0) {
@@ -70,7 +76,7 @@ class ThermalPolicy(
         }
         val ref = if (coolFps.isNaN()) targetFps else coolFps
 
-        if (thermalStatus < STATUS_MODERATE) {
+        if (thermalStatus < guardFromStatus || !allowFpsPenalty) {
             fpsPenalty = 0; lowSinceMs = -1L; goodSinceMs = -1L
         } else if (hasFps) {
             if (fps < LOW_FPS_FRAC * ref) {
@@ -86,7 +92,7 @@ class ThermalPolicy(
             }
         }
 
-        val desired = (base + fpsPenalty).coerceIn(0, MAX_LEVEL)
+        val desired = (base + fpsPenalty).coerceIn(0, maxLevel)
         when {
             desired > level -> { level = desired; lowerSinceMs = -1L }
             desired < level -> {

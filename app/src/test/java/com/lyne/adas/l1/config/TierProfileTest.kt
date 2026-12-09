@@ -22,6 +22,19 @@ class TierProfileTest {
     }
 
     @Test
+    fun beastModeRemovesPacingAndDeepensTheQueue() {
+        val s = TierProfile.forTier(DeviceTier.S)
+        assertEquals("no pacing at all", 0, s.targetFps)
+        assertTrue("three frames in flight", s.inferenceQueueDepth >= 3)
+        assertTrue("every other tier still paces itself", DeviceTier.entries.filter { it != DeviceTier.S }.all { TierProfile.forTier(it).targetFps > 0 })
+        assertEquals("the beast mode also relaxes the thermal guard", ThermalGuard.LENIENT, s.thermalGuard)
+        assertTrue(
+            "normal tiers keep the standard guard",
+            DeviceTier.entries.filter { it != DeviceTier.S }.all { TierProfile.forTier(it).thermalGuard == ThermalGuard.STANDARD },
+        )
+    }
+
+    @Test
     fun everyTierResolvesToItsOwnProfile() {
         DeviceTier.entries.forEach { t -> assertEquals(t, TierProfile.forTier(t).tier) }
     }

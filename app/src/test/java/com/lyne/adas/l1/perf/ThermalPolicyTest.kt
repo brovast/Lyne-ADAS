@@ -56,6 +56,35 @@ class ThermalPolicyTest {
     }
 
     @Test
+    fun beastModeKeepsRunningThroughSevereHeat() {
+        val pol = ThermalPolicy(
+            60f, canUseSmallModel = true,
+            guardFromStatus = STATUS_CRITICAL, maxLevel = 2, allowFpsPenalty = false,
+        )
+        pol.run(STATUS_NONE, 30f, 5f)
+        val severe = pol.run(STATUS_SEVERE, 30f, 30f)
+        assertEquals("nothing is shed below CRITICAL", 0, severe.level)
+        assertTrue(severe.signEnabled)
+        assertEquals(1, severe.segEvery)
+        assertFalse(severe.smallObjectModel)
+
+        val critical = pol.run(STATUS_CRITICAL, 30f, 1f)
+        assertTrue("only signs + coarser seg at CRITICAL", critical.level in 1..2)
+        assertFalse("never trades the object model for heat", critical.smallObjectModel)
+    }
+
+    @Test
+    fun fpsPenaltyIsWhatTheBeastModeSkips() {
+        val lenient = ThermalPolicy(60f, false, guardFromStatus = STATUS_CRITICAL, allowFpsPenalty = false)
+        lenient.run(STATUS_NONE, 30f, 5f)
+        assertEquals(0, lenient.run(STATUS_SEVERE, 5f, 30f).level)
+
+        val strict = ThermalPolicy(60f, false)
+        strict.run(STATUS_NONE, 30f, 5f)
+        assertTrue("the standard guard does escalate on a starving frame rate", strict.run(STATUS_SEVERE, 5f, 30f).level >= 2)
+    }
+
+    @Test
     fun withoutASmallerModelTheLastStepSlowsSegInstead() {
         val p = ThermalPolicy(15f, canUseSmallModel = false).run(STATUS_EMERGENCY, 5f, 1f)
         assertEquals(4, p.level)
