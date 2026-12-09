@@ -49,6 +49,10 @@ data class AdasUiState(
     val deviceHints: List<com.lyne.adas.l1.perf.DeviceHint> = emptyList(),
     /** GNSS receiver snapshot: source, satellite counts, fix age (drives the 搜星 readout). */
     val gnss: com.lyne.adas.l1.sensors.GnssSnapshot = com.lyne.adas.l1.sensors.GnssSnapshot(),
+    /** Which location engine the settings asked for. */
+    val locationSource: com.lyne.adas.l1.config.LocationSource = com.lyne.adas.l1.config.LocationSource.AUTO,
+    /** Which constellations the 搜星 readout counts (GPS / 北斗 / all). */
+    val constellation: com.lyne.adas.l1.config.ConstellationPref = com.lyne.adas.l1.config.ConstellationPref.ALL,
     /** Speed is held/dead-reckoned through a GPS outage, not a fresh GPS reading. */
     val speedEstimated: Boolean = false,
 )

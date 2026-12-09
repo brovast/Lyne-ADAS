@@ -39,12 +39,12 @@ data class GnssSnapshot(
             else -> "搜星中"
         }
 
-    /** Compact chip text: "GPS 9/22" (used / in view), "GPS 搜星中" before the first satellite. */
+    /** Compact chip text: "GNSS 9/22" (used / in view), "GNSS 搜星中" before the first satellite. */
     val label: String
         get() = when {
-            !hasSource -> "GPS 无源"
-            satsInView == 0 -> "GPS 搜星中"
-            else -> "GPS $satsUsed/$satsInView"
+            !hasSource -> "GNSS 无源"
+            satsInView == 0 -> "GNSS 搜星中"
+            else -> "GNSS $satsUsed/$satsInView"
         }
 }
 

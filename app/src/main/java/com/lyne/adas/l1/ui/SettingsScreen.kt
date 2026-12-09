@@ -17,12 +17,15 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Straighten
@@ -50,7 +53,9 @@ import androidx.compose.ui.unit.sp
 import com.lyne.adas.l1.BuildConfig
 import com.lyne.adas.l1.config.AdasConfig
 import com.lyne.adas.l1.config.DayNightMode
+import com.lyne.adas.l1.config.ConstellationPref
 import com.lyne.adas.l1.config.DeviceTier
+import com.lyne.adas.l1.config.LocationSource
 import com.lyne.adas.l1.config.SafetyDisclaimer
 import com.lyne.adas.l1.config.SensitivityPreset
 import com.lyne.adas.l1.logging.CrashReporter
@@ -69,6 +74,8 @@ fun SettingsScreen(
     onToggleKeepScreenOn: () -> Unit,
     onShareAccuracyLog: () -> Unit,
     onClose: () -> Unit,
+    onSetLocationSource: (LocationSource) -> Unit = {},
+    onSetConstellation: (ConstellationPref) -> Unit = {},
     onOpenCalibration: () -> Unit = {},
     onOpenClips: () -> Unit = {},
     /** Extra cards supplied by the host (e.g. the car Bluetooth reminder). */
@@ -110,6 +117,44 @@ fun SettingsScreen(
                 ) {
                     DayNightMode.entries.forEach { m -> Chip(m.label(), state.dayNightMode == m) { onSetDayNight(m) } }
                 }
+            }
+
+            SectionLabel("定位")
+            SurfaceCard {
+                var showGnss by remember { mutableStateOf(false) }
+                ListRow(
+                    "GPS 搜星状态",
+                    "${state.gnss.healthLabel} · 已定位 ${state.gnss.satsUsed}/${state.gnss.satsInView} 颗 · ${state.gnss.source.ifEmpty { "未启动" }}",
+                    Icons.Filled.GpsFixed,
+                    iconTint = when (state.gnss.health) {
+                        com.lyne.adas.l1.sensors.GnssHealth.FIX -> p.ok
+                        com.lyne.adas.l1.sensors.GnssHealth.SEARCHING -> p.caution
+                        com.lyne.adas.l1.sensors.GnssHealth.NO_SOURCE -> p.critical
+                    },
+                    onClick = { showGnss = true },
+                ) { Chevron() }
+                if (showGnss) GnssPanel(state.gnss) { showGnss = false }
+                RowDivider()
+                ListRow("定位来源", state.locationSource.blurb, Icons.Filled.MyLocation)
+                FlowRow(
+                    Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LocationSource.entries.forEach { s -> Chip(s.label, state.locationSource == s) { onSetLocationSource(s) } }
+                }
+                RowDivider()
+                ListRow("星座", state.constellation.blurb, Icons.Filled.SatelliteAlt)
+                FlowRow(
+                    Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ConstellationPref.entries.forEach { c -> Chip(c.label, state.constellation == c) { onSetConstellation(c) } }
+                }
+                Text(
+                    "Android 不开放按星座开关硬件接收，北斗始终参与定位；这里决定搜星面板与“已定位”判定的统计口径。",
+                    color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
+                    modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                )
             }
 
             SectionLabel("摄像头")

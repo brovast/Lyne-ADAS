@@ -6,6 +6,8 @@ import android.location.GnssStatus
 import android.location.LocationManager
 import android.os.Handler
 import android.os.Looper
+import com.lyne.adas.l1.config.ConstellationFilter
+import com.lyne.adas.l1.config.ConstellationPref
 import com.lyne.adas.l1.logging.Log
 
 /**
@@ -77,8 +79,15 @@ class GnssMonitor(private val context: Context) {
      * Build the HUD snapshot. Called at 1 Hz from the pipeline thread while the receiver callback
      * publishes an immutable list, so no lock is needed.
      */
-    fun snapshot(source: String, fixAgeMs: Long, note: String? = null): GnssSnapshot {
-        val all = sats
+    fun snapshot(
+        source: String,
+        fixAgeMs: Long,
+        note: String? = null,
+        pref: ConstellationPref = ConstellationPref.ALL,
+    ): GnssSnapshot {
+        // The constellation preference filters reporting and scoring, never the receiver itself:
+        // Android exposes no switch for that (it is a vendor/HAL setting).
+        val all = sats.filter { ConstellationFilter.allows(pref, it.type) }
         var used = 0
         // Signal is measured over every satellite in view, not only the ones used in the fix: while
         // the receiver is still searching, C/N0 is the only evidence the antenna sees the sky at all.

@@ -161,6 +161,8 @@ class MainActivity : ComponentActivity() {
                     onToggleKeepScreenOn = { controller.toggleKeepScreenOn() },
                     onShareAccuracyLog = { controller.shareAccuracyLog() },
                     onClose = { screen = Screen.HUD },
+                    onSetLocationSource = { controller.setLocationSource(it) },
+                    onSetConstellation = { controller.setConstellation(it) },
                     onOpenCalibration = { calibBack = Screen.SETTINGS; screen = Screen.CALIB },
                     onOpenClips = { clipsBack = Screen.SETTINGS; screen = Screen.CLIPS },
                     extraCards = {

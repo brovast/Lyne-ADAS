@@ -18,6 +18,7 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.lyne.adas.l1.config.LocationSource
 import com.lyne.adas.l1.logging.Log
 
 /**
@@ -168,16 +169,19 @@ class LocationProvider(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun start() {
+    fun start(pref: LocationSource = LocationSource.AUTO) {
         if (!hasPermission()) { note = "未授予定位权限"; Log.i(TAG, "location permission absent; speed disabled"); return }
         if (started) return
         note = null
-        if (hasPlayServices() && startFused()) {
+        // AUTO and FUSED both try the fused provider; FRAMEWORK never does (that is the point of the option).
+        val fusedAllowed = pref != LocationSource.FRAMEWORK && hasPlayServices()
+        if (fusedAllowed && startFused()) {
             started = true
             mainHandler.postDelayed(watchdog, WATCHDOG_MS)
             Log.i(TAG, "location source=${sourceLabel}")
             return
         }
+        if (pref == LocationSource.FUSED) note = "本机没有可用的 Google 服务，已回退系统 GNSS"
         if (startFramework()) {
             started = true
             Log.i(TAG, "location source=${sourceLabel}")

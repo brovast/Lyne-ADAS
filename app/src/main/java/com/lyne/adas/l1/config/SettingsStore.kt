@@ -44,6 +44,16 @@ class SettingsStore(context: Context) {
         get() = runCatching { DayNightMode.valueOf(prefs.getString(K_DN, "AUTO")!!) }.getOrDefault(DayNightMode.AUTO)
         set(v) = prefs.edit().putString(K_DN, v.name).apply()
 
+    /** Which location engine to use (auto / platform GNSS / Google fused). */
+    var locationSource: LocationSource
+        get() = runCatching { LocationSource.valueOf(prefs.getString(K_LOC_SRC, "AUTO")!!) }.getOrDefault(LocationSource.AUTO)
+        set(v) = prefs.edit().putString(K_LOC_SRC, v.name).apply()
+
+    /** Which constellations the satellite readout counts (GPS / 北斗 / all). */
+    var constellation: ConstellationPref
+        get() = runCatching { ConstellationPref.valueOf(prefs.getString(K_CONST, "ALL")!!) }.getOrDefault(ConstellationPref.ALL)
+        set(v) = prefs.edit().putString(K_CONST, v.name).apply()
+
     /** Build an AdasConfig from stored values, defaulting to the current sensitivity preset. */
     fun loadConfig(): AdasConfig {
         val d = sensitivity.apply(AdasConfig.DEFAULT)
@@ -97,6 +107,8 @@ class SettingsStore(context: Context) {
         private const val K_CAR_LAST = "car_bt_last"
         private const val K_SENS = "sensitivity"
         private const val K_DN = "daynight"
+        private const val K_LOC_SRC = "loc_source"
+        private const val K_CONST = "constellation"
         private const val K_TTC_C = "ttc_caution"
         private const val K_TTC_X = "ttc_critical"
         private const val K_HW_W = "hw_warn"

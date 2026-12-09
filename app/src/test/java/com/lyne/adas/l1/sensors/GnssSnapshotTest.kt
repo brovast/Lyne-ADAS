@@ -16,9 +16,9 @@ class GnssSnapshotTest {
 
     @Test
     fun labelSeparatesSearchingFromTracking() {
-        assertEquals("GPS 无源", GnssSnapshot().label)
-        assertEquals("GPS 搜星中", GnssSnapshot(source = "系统 GNSS").label)
-        assertEquals("GPS 3/12", GnssSnapshot(source = "系统 GNSS", satsInView = 12, satsUsed = 3).label)
+        assertEquals("GNSS 无源", GnssSnapshot().label)
+        assertEquals("GNSS 搜星中", GnssSnapshot(source = "系统 GNSS").label)
+        assertEquals("GNSS 3/12", GnssSnapshot(source = "系统 GNSS", satsInView = 12, satsUsed = 3).label)
     }
 
     @Test

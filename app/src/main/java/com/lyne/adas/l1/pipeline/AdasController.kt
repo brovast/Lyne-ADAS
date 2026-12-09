@@ -20,7 +20,9 @@ import com.lyne.adas.l1.camera.FrameAnalyzer
 import com.lyne.adas.l1.camera.ImageBuffers
 import com.lyne.adas.l1.config.AdasConfig
 import com.lyne.adas.l1.config.DayNightMode
+import com.lyne.adas.l1.config.ConstellationPref
 import com.lyne.adas.l1.config.DeviceTier
+import com.lyne.adas.l1.config.LocationSource
 import com.lyne.adas.l1.config.SensitivityPreset
 import com.lyne.adas.l1.config.SettingsStore
 import com.lyne.adas.l1.fusion.AdasEvent
@@ -141,7 +143,8 @@ class AdasController(
 
         session = DriveSession(System.currentTimeMillis())
 
-        if (location.hasPermission()) { location.start(); gnss.start() }
+        _state.value = _state.value.copy(locationSource = settings.locationSource, constellation = settings.constellation)
+        if (location.hasPermission()) { location.start(settings.locationSource); gnss.start() }
         if (motion.available) { motion.speedEstimator = location.estimator; motion.start() }
         light.start { night -> nightAuto = night; pushNight() }
         thermal.start { status, label ->
@@ -291,7 +294,7 @@ class AdasController(
         else if (System.currentTimeMillis() - startedMs < GPS_GRACE_MS) com.lyne.adas.l1.perf.GpsState.OK // first fix takes a moment
         else location.gpsState()
         val hints: List<DeviceHint> = DeviceGuidance.hints(batteryPct, charging, DeviceGuidance.thermalStatusFromLabel(perf.thermal), gps)
-        val snap = gnss.snapshot(location.sourceLabel, location.fixAgeMs(), location.note)
+        val snap = gnss.snapshot(location.sourceLabel, location.fixAgeMs(), location.note, _state.value.constellation)
         val cur = _state.value
         if (hints != cur.deviceHints || snap != cur.gnss) _state.value = cur.copy(deviceHints = hints, gnss = snap)
     }
@@ -319,7 +322,7 @@ class AdasController(
 
     /** One-line GPS health for `adb logcat | grep Lyne/Diag`: source, health, used/in-view sats. */
     private fun gpsDiag(): String {
-        val s = gnss.snapshot(location.sourceLabel, location.fixAgeMs(), location.note)
+        val s = gnss.snapshot(location.sourceLabel, location.fixAgeMs(), location.note, _state.value.constellation)
         return "gps=%s %d/%d cn0=%s src=%s fix=%s".format(
             s.health.name, s.satsUsed, s.satsInView, GnssQuality.cn0(s.bestCn0),
             s.source.ifEmpty { "-" }, GnssQuality.fixAge(s.fixAgeMs),
@@ -432,8 +435,26 @@ class AdasController(
     /** Location was granted while running (asked after start): begin GPS speed updates now. */
     fun onLocationPermissionGranted() {
         if (!started) return
-        location.start()
+        location.start(settings.locationSource)
         gnss.start()
+    }
+
+    /** Pick the location engine (auto / system GNSS / Google fused) and restart the source. */
+    fun setLocationSource(src: LocationSource) {
+        settings.locationSource = src
+        _state.value = _state.value.copy(locationSource = src)
+        if (!started) return
+        location.stop()
+        location.start(src)
+        gnss.start()
+        pushDeviceHints()
+    }
+
+    /** Pick which constellations the 搜星 readout counts (GPS / 北斗 / all). */
+    fun setConstellation(pref: ConstellationPref) {
+        settings.constellation = pref
+        _state.value = _state.value.copy(constellation = pref)
+        pushDeviceHints()
     }
 
     fun isOnboarded(): Boolean = settings.onboarded

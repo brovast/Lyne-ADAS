@@ -26,7 +26,9 @@ before changing the pipeline so the invariants below stay intact.
   onset/hysteresis, one event per incident), `PathIntrusion` (metric yaw-curved corridor + VRU risk),
   `LaneDepartureLogic`, `OverspeedMonitor` (two-read sign confirmation), `FusionEngine` →
   `AdasEvent`/`FusionResult`.
-- `sensors/` - `LocationProvider` (GPS speed with staleness + longitudinal accel), `MotionProvider`
+- `sensors/` - `LocationProvider` (GPS speed with staleness + longitudinal accel; Google fused when
+  Play Services exists, else the platform GNSS provider, so GMS-less ROMs still get speed),
+  `GnssMonitor` (GnssStatus satellite readout: in-view/used, constellations, C/N0), `MotionProvider`
   (gravity, yaw rate projected on world-up, mount pitch/roll in screen axes), `LightSensor`
   (ambient lux → auto day/night with hysteresis).
 - `calibration/` - `IntrinsicsReader` (active-array FoV), `CameraIntrinsics` (+ stream-crop FoV),
