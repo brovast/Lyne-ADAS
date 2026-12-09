@@ -18,6 +18,7 @@ import com.lyne.adas.l1.camera.CameraHealthMonitor
 import com.lyne.adas.l1.camera.FrameStats
 import com.lyne.adas.l1.camera.FrameAnalyzer
 import com.lyne.adas.l1.camera.ImageBuffers
+import com.lyne.adas.l1.camera.V4l2FrameSource
 import com.lyne.adas.l1.config.AdasConfig
 import com.lyne.adas.l1.config.DayNightMode
 import com.lyne.adas.l1.config.BackendChoice
@@ -92,6 +93,8 @@ class AdasController(
     private var scheduler: InferenceScheduler? = null
     private var pool: ImageBuffers? = null
     private var analyzer: FrameAnalyzer? = null
+    /** Direct V4L2 capture, used only when Camera2 refuses every camera (vendor head-unit HALs). */
+    private var v4l2: V4l2FrameSource? = null
     private var fusion: FusionEngine? = null
     private var recorder: RingBufferRecorder? = null
     private var rovix: com.lyne.adas.l1.logging.RovixEventWriter? = null
@@ -169,7 +172,13 @@ class AdasController(
             analysisTarget = target,
             videoCapture = recorder?.buildUseCase(),
             onReady = { pushBase(resolved.tier, resolved.probeSummary()) },
-            onError = { t -> _state.value = _state.value.copy(error = t.message ?: "摄像头出错", cameraReady = false) },
+            onError = { t ->
+                // A vendor HAL that refuses Camera2 at openCamera() still leaves /dev/video openable:
+                // capture there so the unit shows a picture instead of an error banner.
+                if (!startV4l2Fallback()) {
+                    _state.value = _state.value.copy(error = t.message ?: "摄像头出错", cameraReady = false)
+                }
+            },
             onDashcamBound = { ok -> if (ok) recorder?.onBound() else recorder?.onBindFailed() },
             cameraId = settings.cameraId,
             targetFps = profile.cameraTargetFps,
@@ -178,6 +187,29 @@ class AdasController(
         camera.availableCameras { list -> _state.value = _state.value.copy(cameras = list) }
         pushBase(resolved.tier, resolved.probeSummary())
         Log.i(TAG, "started tier=${resolved.tier} obj=${detectors?.obj?.name} lane=${detectors?.lane?.name} sign=${detectors?.sign?.name}")
+    }
+
+    /**
+     * Last-resort camera source for head units: the vendor HAL refuses Camera2, but the raw V4L2 nodes
+     * are openable by an ordinary app. Frames go into the same pool + scheduler as the CameraX path,
+     * so tracking, fusion, HUD and alerts behave identically - only the picture behind the HUD is missing
+     * (the PreviewView stays black on these units).
+     */
+    private fun startV4l2Fallback(): Boolean {
+        if (v4l2?.isRunning == true) return true
+        val pl = pool ?: return false
+        val sch = scheduler ?: return false
+        val src = V4l2FrameSource(pl, sch, perf, ::onFrameStats)
+        for (node in V4l2FrameSource.CANDIDATE_NODES) {
+            if (src.start(node)) {
+                v4l2 = src
+                _state.value = _state.value.copy(error = null, cameraReady = true)
+                Log.i(TAG, "camera fallback -> V4L2 $node (${src.info})")
+                return true
+            }
+        }
+        Log.w(TAG, "no usable V4L2 node either; camera unavailable")
+        return false
     }
 
     private fun buildPipeline() {
@@ -260,7 +292,12 @@ class AdasController(
         if (result.events.isEmpty() && !rcChanged && nowMs - lastUiPushMs < 50L) return
         lastUiPushMs = nowMs
         val a = analyzer
-        val aspect = if (a != null && a.displayHeight > 0) a.displayWidth.toFloat() / a.displayHeight else _state.value.frameAspect
+        val v = v4l2
+        val aspect = when {
+            v != null && v.displayHeight > 0 -> v.displayWidth.toFloat() / v.displayHeight
+            a != null && a.displayHeight > 0 -> a.displayWidth.toFloat() / a.displayHeight
+            else -> _state.value.frameAspect
+        }
         _state.value = _state.value.copy(
             fusion = result,
             perf = perf.snapshot(),
@@ -632,6 +669,8 @@ class AdasController(
         accuracyLog?.close(); accuracyLog = null
         recorder?.stop(); recorder = null
         camera.stop()
+        v4l2?.stop()
+        v4l2 = null
         thermal.stop()
         location.stop()
         gnss.stop()

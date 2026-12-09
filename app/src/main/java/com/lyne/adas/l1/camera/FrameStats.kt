@@ -38,6 +38,40 @@ class FrameStats(private val cols: Int = 16, private val rows: Int = 12) {
         detail = diff.toFloat() / (2 * n)
     }
 
+    /**
+     * Same measurement straight from ARGB ints: the V4L2 path converts into an IntArray, and the
+     * camera-health monitor must keep working there (a blocked lens still has to suspend FCW).
+     */
+    fun computeArgb(pixels: IntArray, width: Int, height: Int) {
+        if (width < 8 || height < 8 || pixels.size < width * height) {
+            meanLuma = 0f; lumaStd = 0f; detail = 0f; return
+        }
+        val step = (width / 160).coerceAtLeast(2)
+        var sum = 0L; var sumSq = 0L; var diff = 0L; var n = 0
+        for (r in 0 until rows) {
+            val y = ((r + 0.5f) * height / rows).toInt().coerceIn(0, height - 1 - step)
+            for (c in 0 until cols) {
+                val x = ((c + 0.5f) * width / cols).toInt().coerceIn(0, width - 1 - step)
+                val l = lumaAt(pixels, x, y, width)
+                val lr = lumaAt(pixels, x + step, y, width)
+                val ld = lumaAt(pixels, x, y + step, width)
+                sum += l; sumSq += l.toLong() * l; n++
+                diff += abs(l - lr) + abs(l - ld)
+            }
+        }
+        val mean = sum.toFloat() / n
+        meanLuma = mean
+        lumaStd = sqrt((sumSq.toFloat() / n - mean * mean).coerceAtLeast(0f))
+        detail = diff.toFloat() / (2 * n)
+    }
+
+    private fun lumaAt(p: IntArray, x: Int, y: Int, width: Int): Int {
+        val i = y * width + x
+        if (i < 0 || i >= p.size) return 0
+        val v = p[i]
+        return (((v shr 16) and 0xFF) * 77 + ((v shr 8) and 0xFF) * 150 + (v and 0xFF) * 29) shr 8
+    }
+
     private fun luma(buf: ByteBuffer, x: Int, y: Int, rowStride: Int, pixelStride: Int): Int {
         val i = y * rowStride + x * pixelStride
         if (i + 2 >= buf.limit()) return 0
