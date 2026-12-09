@@ -13,8 +13,14 @@ import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
+import android.hardware.camera2.CameraDevice
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.system.ErrnoException
 import android.system.Os
+import android.system.OsConstants
 import android.system.StructStat
 import android.util.DisplayMetrics
 import android.util.Size
@@ -67,7 +73,7 @@ object DeviceDiagnostics {
     )
 
     /** The full human-readable report, as shared. */
-    fun collect(ctx: Context): String = render(probe(ctx))
+    fun collect(ctx: Context): String = render(probe(ctx)).also { Log.i(TAG, "report:\n$it") }
 
     /** The same probe rendered as JSON, for developers who want to diff two head units. */
     fun collectJson(ctx: Context): String = json(probe(ctx))
@@ -162,7 +168,11 @@ object DeviceDiagnostics {
                 ids.isEmpty() -> "none"
                 else -> ids.joinToString(", ")
             }
-            if (ids != null) for (id in ids) cameraDetail(manager, id, f)
+            if (ids != null) for (id in ids) {
+                cameraDetail(manager, id, f)
+                // Real open attempt: enumeration proves the device exists, not that we may use it.
+                f["camera.id" + id + ".open"] = cameraOpen(manager, id)
+            }
         }
 
         // --- USB descriptors ---
@@ -210,6 +220,8 @@ object DeviceDiagnostics {
                 f["node.video" + i + ".readable"] = guard { File(path).canRead().toString() }
                 f["node.video" + i + ".length"] = guard { File(path).length().toString() + " B" }
                 f["node.video" + i + ".mode"] = nodeMode(path)
+                // The decisive test for the vendor V4L2 path: can an app process open() the node at all?
+                f["node.video" + i + ".open"] = nodeOpen(path)
             }
         }
         f["node.present"] = presentNodes.toString()
@@ -237,10 +249,19 @@ object DeviceDiagnostics {
         // D: none of the above              -> this device exposes no camera to apps at all.
         // A failed enumeration (cameraCount == null) is reported as undecidable instead of guessed.
         val count = cameraCount ?: -1
+        val openValues = f.filterKeys { it.startsWith("camera.id") && it.endsWith(".open") }.values
+        val openOk = openValues.count { it == "ok" }
+        val openFailed = openValues.count { it != "ok" && !it.startsWith("timeout") }
+        val nodeOpenOk = f.filterKeys { it.startsWith("node.video") && it.endsWith(".open") }.values
+            .count { it.startsWith("ok") }
+        f["verdict.v4l2"] = if (nodeOpenOk > 0)
+            "V4L2: " + nodeOpenOk + " 个 /dev/video 节点可被应用打开 → 直采可行（需 NDK 做 ioctl）"
+        else "V4L2: 没有节点能被应用打开 → 直采不可行（权限 / SELinux 拒绝）"
         f["verdict.headline"] = when {
             count < 0 -> "无法判定：Camera2 枚举本身失败，请看 camera.error / camera.service"
-            count > 0 && anyUvc -> "Camera2 枚举到 " + count + " 个相机，USB 上同时存在 UVC 接口（两条采集路径都可用）"
-            count > 0 -> "Camera2 枚举到 " + count + " 个相机：可走标准 Camera2 / CameraX 路径"
+            count > 0 && openOk > 0 && anyUvc -> "Camera2 枚举到 " + count + " 个相机且可 open，USB 上同时有 UVC 接口（两条路径都可用）"
+            count > 0 && openOk > 0 -> "Camera2 枚举到 " + count + " 个相机且可成功 open：可走标准 Camera2 / CameraX 路径"
+            count > 0 && openFailed > 0 -> "Camera2 枚举到 " + count + " 个相机，但 openCamera 全部被拒（厂商 HAL 限制）：标准路径不可用，看 verdict.v4l2"
             anyUvc -> "Camera2 枚举到 0 个相机，但 USB 上存在 UVC 类接口：可走 UVC 采集"
             presentNodes > 0 -> "Camera2 枚举到 0 个相机、USB 无 UVC 接口，但存在 /dev/video* 节点：只有厂商 V4L2 通路"
             else -> "既无 Camera2 相机，也无 UVC 接口与 /dev/video 节点：该设备未向应用暴露摄像头"
@@ -342,6 +363,68 @@ object DeviceDiagnostics {
     private fun isVideoInterface(cls: Int?, sub: Int?, proto: Int?): Boolean {
         if (cls == UsbConstants.USB_CLASS_VIDEO) return true
         return cls == UsbConstants.USB_CLASS_MISC && sub == IAD_SUBCLASS_COMMON && proto == IAD_PROTOCOL_IAD
+    }
+
+    /**
+     * A real open() on a V4L2 node. This is what decides whether direct V4L2 capture is possible:
+     * a permission or SELinux refusal shows up here as an errno, long before any ioctl matters.
+     */
+    private fun nodeOpen(path: String): String = try {
+        val fd = Os.open(path, OsConstants.O_RDWR or OsConstants.O_NONBLOCK, 0)
+        try { Os.close(fd) } catch (_: Throwable) {}
+        "ok (O_RDWR)"
+    } catch (rw: ErrnoException) {
+        // Capture only needs read access, so try the weaker mode before calling it denied.
+        try {
+            val fd = Os.open(path, OsConstants.O_RDONLY or OsConstants.O_NONBLOCK, 0)
+            try { Os.close(fd) } catch (_: Throwable) {}
+            "ok (O_RDONLY only; O_RDWR -> ${errnoText(rw)})"
+        } catch (ro: ErrnoException) {
+            "denied (${errnoText(rw)} / readonly ${errnoText(ro)})"
+        }
+    } catch (t: Throwable) {
+        unavailable(t)
+    }
+
+    private fun errnoText(e: ErrnoException): String =
+        "errno=${e.errno} " + runCatching { OsConstants.errnoName(e.errno) }.getOrDefault("?")
+
+    /**
+     * Tries a real openCamera(). Some automotive HALs list devices in Camera2 and then refuse every
+     * third-party open with BAD_VALUE - the enumeration alone cannot tell you that, this can.
+     */
+    private fun cameraOpen(manager: CameraManager, id: String): String {
+        val thread = HandlerThread("lyne-camera-probe").apply { start() }
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val result = java.util.concurrent.atomic.AtomicReference("timeout (2 s 内无回调)")
+        try {
+            manager.openCamera(id, object : CameraDevice.StateCallback() {
+                override fun onOpened(camera: CameraDevice) {
+                    result.set("ok")
+                    runCatching { camera.close() }
+                    latch.countDown()
+                }
+
+                override fun onDisconnected(camera: CameraDevice) {
+                    result.set("disconnected")
+                    runCatching { camera.close() }
+                    latch.countDown()
+                }
+
+                override fun onError(camera: CameraDevice, error: Int) {
+                    result.set("onError($error)")
+                    runCatching { camera.close() }
+                    latch.countDown()
+                }
+            }, Handler(thread.looper))
+            latch.await(2, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (t: Throwable) {
+            // CameraAccessException / ServiceSpecificException: the message carries the HAL's reason.
+            result.set(t.javaClass.simpleName + ": " + (t.message ?: ""))
+        } finally {
+            runCatching { thread.quitSafely() }
+        }
+        return result.get()
     }
 
     /** Octal permission bits from Os.stat, or `exists-only (...)` when the platform denies the syscall. */
