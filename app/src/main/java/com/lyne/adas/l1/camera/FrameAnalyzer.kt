@@ -56,7 +56,13 @@ class FrameAnalyzer(
         val convertStart = System.nanoTime()
         var converted = true
         try {
-            converter.convert(image, dst, image.imageInfo.rotationDegrees)
+            // Legacy automotive HALs only deliver YUV: converting straight into the downscaled bitmap
+            // there is what keeps this path affordable on a weak SoC.
+            if (image.format == android.graphics.ImageFormat.YUV_420_888) {
+                converter.convertYuv(image, dst, image.imageInfo.rotationDegrees)
+            } else {
+                converter.convert(image, dst, image.imageInfo.rotationDegrees)
+            }
         } catch (t: Throwable) {
             converted = false
             Log.e("FrameAnalyzer", "convert failed", t)

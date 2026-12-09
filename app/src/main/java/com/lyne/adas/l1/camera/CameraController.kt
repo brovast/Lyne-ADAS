@@ -132,14 +132,55 @@ class CameraController(
      * The AE frame-rate range to request for this camera: the chosen one, or null when the device
      * offers nothing usable (or no rate was asked for).
      */
+    /** The camera that will actually be opened: the saved one, else the default back camera, else any. */
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun resolveCameraId(cameraId: String?, cp: ProcessCameraProvider): String? = cameraId ?: runCatching {
+        (cp.availableCameraInfos.firstOrNull { it.lensFacing == CameraSelector.LENS_FACING_BACK }
+            ?: cp.availableCameraInfos.firstOrNull())
+            ?.let { Camera2CameraInfo.from(it).cameraId }
+    }.getOrNull()
+
+    /**
+     * Which analysis output format this HAL accepts. A legacy automotive HAL lists only YUV/PRIVATE/JPEG
+     * at a single fixed size; asking for RGBA there makes the HAL reject the whole session.
+     */
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun captureFormat(cameraId: String?, cp: ProcessCameraProvider): CaptureFormat? {
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return null
+        val id = resolveCameraId(cameraId, cp) ?: return null
+        val map = runCatching {
+            manager.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        }.getOrNull() ?: return null
+        val rgba = runCatching { map.getOutputSizes(android.graphics.PixelFormat.RGBA_8888)?.size ?: 0 }.getOrDefault(0)
+        val yuv = runCatching { map.getOutputSizes(android.graphics.ImageFormat.YUV_420_888)?.size ?: 0 }.getOrDefault(0)
+        val chosen = CaptureFormatChooser.choose(rgba, yuv)
+        Log.i(TAG, "camera $id supports rgba=${rgba > 0} yuv=${yuv > 0} -> ${chosen ?: "default"}")
+        return chosen
+    }
+
+    /** The exact output size the HAL accepts for [format]; legacy units support exactly one. */
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun halSize(cameraId: String?, cp: ProcessCameraProvider, format: CaptureFormat): Size? {
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return null
+        val id = resolveCameraId(cameraId, cp) ?: return null
+        val map = runCatching {
+            manager.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        }.getOrNull() ?: return null
+        val sizes = runCatching {
+            map.getOutputSizes(
+                if (format == CaptureFormat.YUV) android.graphics.ImageFormat.YUV_420_888
+                else android.graphics.PixelFormat.RGBA_8888,
+            )
+        }.getOrNull() ?: return null
+        val landscape = sizes.filter { it.width >= it.height }
+        return (landscape.ifEmpty { sizes.toList() }).maxByOrNull { it.width.toLong() * it.height }
+    }
+
     @OptIn(ExperimentalCamera2Interop::class)
     private fun requestFpsRange(cameraId: String?, targetFps: Int, cp: ProcessCameraProvider): IntRange? {
         if (targetFps <= 0) return null
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return null
-        val id = cameraId ?: runCatching {
-            cp.availableCameraInfos.firstOrNull { it.lensFacing == CameraSelector.LENS_FACING_BACK }
-                ?.let { Camera2CameraInfo.from(it).cameraId }
-        }.getOrNull() ?: return null
+        val id = resolveCameraId(cameraId, cp) ?: return null
         val ranges = runCatching {
             manager.getCameraCharacteristics(id)
                 .get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
@@ -184,21 +225,34 @@ class CameraController(
                 provider = cp
 
                 val rotation = currentRotation()
-                val preview = Preview.Builder().setTargetRotation(rotation).build().also { p ->
-                    previewView?.let { p.surfaceProvider = it.surfaceProvider }
-                }
-
+                val format = captureFormat(cameraId, cp) ?: CaptureFormat.RGBA
+                // Legacy HALs accept one fixed size only: ask for exactly that, for BOTH streams.
+                val halTarget = halSize(cameraId, cp, format)
+                val analysisSize = halTarget ?: analysisTarget
+                Log.i(TAG, "analysis size=$analysisSize (hal=${halTarget ?: "none"}) format=$format")
                 val resolution = ResolutionSelector.Builder()
                     .setResolutionStrategy(
-                        ResolutionStrategy(analysisTarget, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
+                        ResolutionStrategy(analysisSize, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
                     ).build()
+                val previewResolution = halTarget?.let {
+                    ResolutionSelector.Builder()
+                        .setResolutionStrategy(ResolutionStrategy(it, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                        .build()
+                }
+                val preview = Preview.Builder().setTargetRotation(rotation)
+                    .apply { if (previewResolution != null) setResolutionSelector(previewResolution) }
+                    .build().also { p -> previewView?.let { p.surfaceProvider = it.surfaceProvider } }
 
                 val fpsRange = requestFpsRange(cameraId, targetFps, cp)
                 val analysisBuilder = ImageAnalysis.Builder()
                     .setTargetRotation(rotation)
                     .setResolutionSelector(resolution)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .setOutputImageFormat(
+                        if (format == CaptureFormat.YUV) ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888
+                        else ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888,
+                    )
+                Log.i(TAG, "analysis format=$format target=$analysisTarget")
                 if (fpsRange != null) {
                     // The camera, not the models, is often the ceiling: ask for a faster AE range so the
                     // pipeline can actually see more than 30 frames per second.
@@ -216,25 +270,40 @@ class CameraController(
 
                 var selector = selectorFor(cp, cameraId)
                 cp.unbindAll()
-                // Try binding the optional dashcam VideoCapture as a third use case; not all devices
-                // support Preview + Analysis + Video together, so fall back cleanly without it.
                 var dashcamBound = false
+                var previewBound = true
+
+                fun bindUseCases(sel: CameraSelector, withPreview: Boolean, withVideo: Boolean) {
+                    val cases = ArrayList<androidx.camera.core.UseCase>(3)
+                    if (withPreview) cases += preview
+                    cases += analysis
+                    if (withVideo && videoCapture != null) cases += videoCapture
+                    cp.bindToLifecycle(lifecycleOwner, sel, *cases.toTypedArray())
+                }
+
+                /** Preview+analysis(+video), then without video, then analysis alone (legacy car HALs). */
                 fun bind(sel: CameraSelector) {
                     dashcamBound = false
-                    if (videoCapture != null) {
+                    previewBound = true
+                    try {
+                        bindUseCases(sel, withPreview = true, withVideo = videoCapture != null)
+                        dashcamBound = videoCapture != null
+                        Log.i(TAG, "camera bound (preview+analysis${if (dashcamBound) "+dashcam" else ""}); size=$analysisSize")
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "preview+analysis(+video) bind failed; retrying without video", t)
+                        cp.unbindAll()
                         try {
-                            cp.bindToLifecycle(lifecycleOwner, sel, preview, analysis, videoCapture)
-                            dashcamBound = true
-                            Log.i(TAG, "camera bound WITH dashcam; analysis target=$analysisTarget")
-                        } catch (t: Throwable) {
-                            Log.w(TAG, "3-use-case bind failed; retrying without dashcam", t)
+                            bindUseCases(sel, withPreview = true, withVideo = false)
+                            Log.i(TAG, "camera bound (preview+analysis); size=$analysisSize")
+                        } catch (t2: Throwable) {
+                            // Some automotive HALs reject the two-stream combination outright; the pipeline
+                            // only needs the analysis stream, so keep it running and say so.
+                            Log.w(TAG, "two-stream bind rejected by the HAL; analysis only", t2)
                             cp.unbindAll()
-                            cp.bindToLifecycle(lifecycleOwner, sel, preview, analysis)
-                            Log.i(TAG, "camera bound (no dashcam); analysis target=$analysisTarget")
+                            bindUseCases(sel, withPreview = false, withVideo = false)
+                            previewBound = false
+                            Log.i(TAG, "camera bound (analysis only); size=$analysisSize")
                         }
-                    } else {
-                        cp.bindToLifecycle(lifecycleOwner, sel, preview, analysis)
-                        Log.i(TAG, "camera bound; analysis target=$analysisTarget")
                     }
                 }
                 try {
@@ -248,7 +317,7 @@ class CameraController(
                     selector = CameraSelector.DEFAULT_BACK_CAMERA
                     bind(selector)
                 }
-                Log.i(TAG, "camera bound; id=${cameraId ?: "default"} dashcam=$dashcamBound target=$analysisTarget")
+                Log.i(TAG, "camera bound; id=${cameraId ?: "default"} preview=$previewBound dashcam=$dashcamBound size=$analysisSize")
                 onReady()
                 onDashcamBound(dashcamBound)
             } catch (t: Throwable) {
