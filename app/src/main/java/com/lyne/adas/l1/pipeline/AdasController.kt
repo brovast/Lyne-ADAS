@@ -20,6 +20,7 @@ import com.lyne.adas.l1.camera.FrameAnalyzer
 import com.lyne.adas.l1.camera.ImageBuffers
 import com.lyne.adas.l1.config.AdasConfig
 import com.lyne.adas.l1.config.DayNightMode
+import com.lyne.adas.l1.config.BackendChoice
 import com.lyne.adas.l1.config.ConstellationPref
 import com.lyne.adas.l1.config.DeviceTier
 import com.lyne.adas.l1.config.LocationSource
@@ -27,6 +28,8 @@ import com.lyne.adas.l1.config.SensitivityPreset
 import com.lyne.adas.l1.config.SettingsStore
 import com.lyne.adas.l1.fusion.AdasEvent
 import com.lyne.adas.l1.fusion.FusionEngine
+import com.lyne.adas.l1.inference.Backend
+import com.lyne.adas.l1.inference.DelegateFactory
 import com.lyne.adas.l1.inference.DetectorProvider
 import com.lyne.adas.l1.inference.DetectorSet
 import com.lyne.adas.l1.inference.InferenceScheduler
@@ -127,6 +130,8 @@ class AdasController(
         val profile = resolved.profile
         perf.tierName = resolved.tier.name
         perf.inputResolution = profile.inputResolution
+        // Must happen before buildPipeline(): the engines read this when they choose a delegate.
+        applyBackendChoice(settings.backendChoice)
 
         baseIntrinsics = IntrinsicsReader.read(context)
         effIntrinsics = calibration.effectiveIntrinsics(baseIntrinsics)
@@ -143,7 +148,11 @@ class AdasController(
 
         session = DriveSession(System.currentTimeMillis())
 
-        _state.value = _state.value.copy(locationSource = settings.locationSource, constellation = settings.constellation)
+        _state.value = _state.value.copy(
+            locationSource = settings.locationSource,
+            constellation = settings.constellation,
+            backendChoice = settings.backendChoice,
+        )
         if (location.hasPermission()) { location.start(settings.locationSource); gnss.start() }
         if (motion.available) { motion.speedEstimator = location.estimator; motion.start() }
         light.start { night -> nightAuto = night; pushNight() }
@@ -453,6 +462,25 @@ class AdasController(
         if (!started) return
         location.start(settings.locationSource)
         gnss.start()
+    }
+
+    /** Map the settings choice onto a forced backend (null = let the engine measure). */
+    private fun applyBackendChoice(choice: BackendChoice) {
+        DelegateFactory.forcedBackend = when (choice) {
+            BackendChoice.AUTO -> null
+            BackendChoice.GPU -> Backend.GPU
+            BackendChoice.NNAPI -> Backend.NNAPI
+            BackendChoice.CPU -> Backend.XNNPACK_CPU
+        }
+        Log.i(TAG, "backend choice=$choice forced=${DelegateFactory.forcedBackend}")
+    }
+
+    /** Force (or stop forcing) an inference backend; the pipeline is rebuilt so it takes effect. */
+    fun setBackend(choice: BackendChoice) {
+        settings.backendChoice = choice
+        _state.value = _state.value.copy(backendChoice = choice)
+        applyBackendChoice(choice)
+        restart()
     }
 
     /** Pick a physical camera (null = default back camera) and rebind the camera use cases. */

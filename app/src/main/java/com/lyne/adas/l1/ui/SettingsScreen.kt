@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.SatelliteAlt
@@ -54,11 +55,13 @@ import androidx.compose.ui.unit.sp
 import com.lyne.adas.l1.BuildConfig
 import com.lyne.adas.l1.config.AdasConfig
 import com.lyne.adas.l1.config.DayNightMode
+import com.lyne.adas.l1.config.BackendChoice
 import com.lyne.adas.l1.config.ConstellationPref
 import com.lyne.adas.l1.config.DeviceTier
 import com.lyne.adas.l1.config.LocationSource
 import com.lyne.adas.l1.config.SafetyDisclaimer
 import com.lyne.adas.l1.config.SensitivityPreset
+import com.lyne.adas.l1.inference.LiteRtEngine
 import com.lyne.adas.l1.logging.CrashReporter
 import com.lyne.adas.l1.pipeline.AdasUiState
 
@@ -78,6 +81,7 @@ fun SettingsScreen(
     onSetLocationSource: (LocationSource) -> Unit = {},
     onSetConstellation: (ConstellationPref) -> Unit = {},
     onSetCamera: (String?) -> Unit = {},
+    onSetBackend: (BackendChoice) -> Unit = {},
     onOpenCalibration: () -> Unit = {},
     onOpenClips: () -> Unit = {},
     /** Extra cards supplied by the host (e.g. the car Bluetooth reminder). */
@@ -233,7 +237,7 @@ fun SettingsScreen(
                 ListRow("开发者选项", "诊断、日志、台架测试与阈值", Icons.Filled.Code, onClick = { showDev = !showDev }) {
                     Icon(if (showDev) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = p.textDim)
                 }
-                AnimatedVisibility(showDev) { DeveloperOptions(state, config, onApplyConfig, onSetTier, onTogglePerf, onShareAccuracyLog) }
+                AnimatedVisibility(showDev) { DeveloperOptions(state, config, onApplyConfig, onSetTier, onTogglePerf, onShareAccuracyLog, onSetBackend) }
             }
         }
     }
@@ -248,6 +252,7 @@ private fun DeveloperOptions(
     onSetTier: (DeviceTier?) -> Unit,
     onTogglePerf: () -> Unit,
     onShareAccuracyLog: () -> Unit,
+    onSetBackend: (BackendChoice) -> Unit = {},
 ) {
     val p = palette()
     val ctx = LocalContext.current
@@ -302,6 +307,23 @@ private fun DeveloperOptions(
                 DeviceTier.entries.forEach { t -> Chip(t.label, state.tier == t) { onSetTier(t) } }
             }
             Text(state.probeSummary, color = p.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(8.dp))
+            Text("推理后端", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "当前 ${state.perf?.backend?.name ?: "-"}" +
+                    if (state.backendChoice != BackendChoice.AUTO) "（已被上方选项固定）" else "（实测选出）",
+                color = p.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BackendChoice.entries.forEach { b -> Chip(b.label, state.backendChoice == b) { onSetBackend(b) } }
+            }
+            Text(state.backendChoice.blurb, color = p.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            // Why the engine ended on its backend: which candidates were unavailable or slower.
+            val decision = LiteRtEngine.decisionSummary
+            if (decision.isNotEmpty()) {
+                Text("上次实测：$decision", color = p.textDim, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+            }
         }
     }
 }

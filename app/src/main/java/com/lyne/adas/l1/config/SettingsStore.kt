@@ -49,6 +49,11 @@ class SettingsStore(context: Context) {
         get() = runCatching { LocationSource.valueOf(prefs.getString(K_LOC_SRC, "AUTO")!!) }.getOrDefault(LocationSource.AUTO)
         set(v) = prefs.edit().putString(K_LOC_SRC, v.name).apply()
 
+    /** Preferred inference backend (auto = measured winner, otherwise a forced override). */
+    var backendChoice: BackendChoice
+        get() = runCatching { BackendChoice.valueOf(prefs.getString(K_BACKEND, "AUTO")!!) }.getOrDefault(BackendChoice.AUTO)
+        set(v) = prefs.edit().putString(K_BACKEND, v.name).apply()
+
     /** Selected physical camera id; null = the device's default back camera. */
     var cameraId: String?
         get() = prefs.getString(K_CAMERA, null)
@@ -115,6 +120,7 @@ class SettingsStore(context: Context) {
         private const val K_LOC_SRC = "loc_source"
         private const val K_CONST = "constellation"
         private const val K_CAMERA = "camera_id"
+        private const val K_BACKEND = "backend"
         private const val K_TTC_C = "ttc_caution"
         private const val K_TTC_X = "ttc_critical"
         private const val K_HW_W = "hw_warn"

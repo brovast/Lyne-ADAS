@@ -55,6 +55,8 @@ data class AdasUiState(
     val cameras: List<com.lyne.adas.l1.camera.CameraChoice> = emptyList(),
     /** Selected camera id; null = the default back camera. */
     val cameraId: String? = null,
+    /** Preferred inference backend (auto = measured winner, otherwise forced). */
+    val backendChoice: com.lyne.adas.l1.config.BackendChoice = com.lyne.adas.l1.config.BackendChoice.AUTO,
     /** Which constellations the 搜星 readout counts (GPS / 北斗 / all). */
     val constellation: com.lyne.adas.l1.config.ConstellationPref = com.lyne.adas.l1.config.ConstellationPref.ALL,
     /** Speed is held/dead-reckoned through a GPS outage, not a fresh GPS reading. */

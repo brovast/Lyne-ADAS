@@ -35,6 +35,12 @@ object DelegateFactory {
         }
     }
 
+    /**
+     * Backend forced by the settings screen. When set, [LiteRtEngine] tries it first, ignores the
+     * remembered winner and takes it whatever its measured speed - that is the point of an override.
+     */
+    @Volatile var forcedBackend: Backend? = null
+
     /** Resolve the concrete attempt order for a preference. */
     fun order(pref: BackendPreference): List<Backend> = when (pref) {
         BackendPreference.NNAPI_THEN_GPU -> listOf(Backend.NNAPI, Backend.GPU, Backend.XNNPACK_CPU)
