@@ -52,6 +52,26 @@ object DelegateFactory {
     /** Where the GPU delegate may cache compiled kernels (cuts ~1.3 s per model off later starts). */
     @Volatile var gpuCacheDir: String? = null
 
+    // Crash-loop guard: a GPU delegate that takes the whole process down cannot be caught, so a flag is
+    // written before the attempt and cleared once the interpreter survives; a flag left behind means the
+    // previous run died inside it and the GPU is skipped for that run.
+    @Volatile private var guardPrefs: android.content.SharedPreferences? = null
+    @Volatile private var gpuBlocked = false
+
+    fun attachGuard(prefs: android.content.SharedPreferences) {
+        guardPrefs = prefs
+        gpuBlocked = prefs.getBoolean(KEY_GPU_PENDING, false)
+        if (gpuBlocked) Log.w(TAG, "previous GPU attempt never finished; leaving the GPU off for this run")
+        prefs.edit().putBoolean(KEY_GPU_PENDING, false).apply()
+    }
+
+    /** Mark a GPU attempt as in progress (true) or survived (false). */
+    fun markGpuAttempt(started: Boolean) {
+        guardPrefs?.edit()?.putBoolean(KEY_GPU_PENDING, started)?.apply()
+    }
+
+    private const val KEY_GPU_PENDING = "gpu_pending"
+
     fun build(backend: Backend, threads: Int, gpuFullPrecision: Boolean = false, modelToken: String? = null): Built? = try {
         when (backend) {
             Backend.NNAPI -> {
@@ -59,11 +79,16 @@ object DelegateFactory {
                 Built(Interpreter.Options().addDelegate(d), d, Backend.NNAPI)
             }
             Backend.GPU -> {
-                val compat = CompatibilityList()
-                if (!compat.isDelegateSupportedOnThisDevice) {
-                    Log.i(TAG, "GPU delegate not supported on this device")
+                if (gpuBlocked) {
+                    Log.w(TAG, "GPU skipped: a previous attempt never returned (native crash guard)")
                     null
                 } else {
+                    // TFLite's compatibility list is a snapshot of the GPUs known when this LiteRT was built.
+                    // On hardware released later (Adreno 830 on Android 17, for example) it answers
+                    // "unsupported" for a GPU that works fine, so it is treated as a hint only: the
+                    // warm-up validation in LiteRtEngine is what actually decides.
+                    val listed = runCatching { CompatibilityList().isDelegateSupportedOnThisDevice }.getOrDefault(false)
+                    if (!listed) Log.i(TAG, "GPU not in the compatibility list; attempting it anyway")
                     // Default options; the per-device best-options type isn't on the compile classpath.
                     // fp16 by default; full precision for models whose activations overflow fp16.
                     val opts = GpuDelegate.Options().setPrecisionLossAllowed(!gpuFullPrecision)

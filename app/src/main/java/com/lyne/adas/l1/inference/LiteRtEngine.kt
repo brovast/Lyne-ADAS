@@ -178,6 +178,7 @@ class LiteRtEngine private constructor(
         fun attachStore(context: android.content.Context, appVersion: Int) {
             val prefs = context.getSharedPreferences("lyne_backend", android.content.Context.MODE_PRIVATE)
             DelegateFactory.gpuCacheDir = context.codeCacheDir.absolutePath
+            DelegateFactory.attachGuard(prefs)
             val stamp = "${android.os.Build.FINGERPRINT}|$appVersion"
             if (prefs.getString("stamp", null) != stamp) prefs.edit().clear().putString("stamp", stamp).apply()
             store = object : Store {
@@ -194,6 +195,17 @@ class LiteRtEngine private constructor(
             }
 
         private fun build(model: ByteBuffer, c: Candidate, token: String): LiteRtEngine? {
+            val gpu = c.backend == Backend.GPU
+            // Arm the crash guard before touching the GPU delegate; clearing it means we survived the build.
+            if (gpu) DelegateFactory.markGpuAttempt(started = true)
+            try {
+                return buildUnguarded(model, c, token)
+            } finally {
+                if (gpu) DelegateFactory.markGpuAttempt(started = false)
+            }
+        }
+
+        private fun buildUnguarded(model: ByteBuffer, c: Candidate, token: String): LiteRtEngine? {
             val built = DelegateFactory.build(c.backend, c.threads, c.fullPrecision, token) ?: return null
             var interpreter: Interpreter? = null
             try {

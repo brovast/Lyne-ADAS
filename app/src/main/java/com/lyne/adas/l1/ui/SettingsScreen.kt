@@ -309,10 +309,23 @@ private fun DeveloperOptions(
             Text(state.probeSummary, color = p.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(8.dp))
             Text("推理后端", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            val current = state.perf?.backend?.name
+            val wanted = when (state.backendChoice) {
+                BackendChoice.AUTO -> null
+                BackendChoice.GPU -> "GPU"
+                BackendChoice.NNAPI -> "NNAPI"
+                BackendChoice.CPU -> "XNNPACK_CPU"
+            }
             Text(
-                "当前 ${state.perf?.backend?.name ?: "-"}" +
-                    if (state.backendChoice != BackendChoice.AUTO) "（已被上方选项固定）" else "（实测选出）",
-                color = p.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp),
+                when {
+                    wanted == null -> "当前 ${current ?: "-"}（实测选出）"
+                    current == null -> "已选择 ${state.backendChoice.label}（等待首个模型加载）"
+                    current == wanted -> "当前 $current（已按上面选项固定）"
+                    // The forced backend is not what is running: say so instead of pretending it worked.
+                    else -> "已选择 ${state.backendChoice.label}，但本机回退到了 $current"
+                },
+                color = if (wanted != null && current != null && current != wanted) p.caution else p.textDim,
+                fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp),
             )
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
