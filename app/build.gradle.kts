@@ -28,6 +28,8 @@ val releaseSigning: Map<String, String>? = run {
 android {
     namespace = "com.lyne.adas.l1"
     compileSdk = 36
+    // Only the V4L2 probe is native (Java has no ioctl); the same NDK builds it locally and in CI.
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "com.lyne.adas.l1"
@@ -37,7 +39,12 @@ android {
         versionName = "2.3.1"
 
         vectorDrawables { useSupportLibrary = true }
+
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        externalNativeBuild { cmake { arguments += "-DANDROID_STL=none" } }
     }
+
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
 
     signingConfigs {
         if (releaseSigning != null) {

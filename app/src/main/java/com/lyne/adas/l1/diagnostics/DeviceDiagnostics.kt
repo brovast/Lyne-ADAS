@@ -68,6 +68,7 @@ object DeviceDiagnostics {
         "camera" to "Camera2 枚举",
         "usb" to "USB 设备",
         "node" to "设备节点 /dev/video*",
+        "v4l2" to "V4L2 直采探测（首个可打开节点）",
         "backend" to "推理后端（LiteRT）",
         "verdict" to "结论",
     )
@@ -210,6 +211,8 @@ object DeviceDiagnostics {
         // --- /dev/video* nodes: canRead() is usually false, exists() still proves a driver is there ---
         var presentNodes = 0
         f["node.probe"] = "/dev/video0 .. /dev/video" + (VIDEO_NODES - 1)
+        // First node an app can actually open: the only one worth probing natively.
+        var v4l2Node: String? = null
         for (i in 0 until VIDEO_NODES) {
             val path = "/dev/video" + i
             val exists = guard { File(path).exists().toString() }
@@ -221,10 +224,19 @@ object DeviceDiagnostics {
                 f["node.video" + i + ".length"] = guard { File(path).length().toString() + " B" }
                 f["node.video" + i + ".mode"] = nodeMode(path)
                 // The decisive test for the vendor V4L2 path: can an app process open() the node at all?
-                f["node.video" + i + ".open"] = nodeOpen(path)
+                val open = nodeOpen(path)
+                f["node.video" + i + ".open"] = open
+                if (v4l2Node == null && open.startsWith("ok")) v4l2Node = path
             }
         }
         f["node.present"] = presentNodes.toString()
+
+        // --- native V4L2 probe: formats, sizes, and exactly one captured frame ---
+        val node = v4l2Node
+        f["v4l2.node"] = node ?: "none（没有可被应用打开的节点）"
+        if (node != null) {
+            V4l2Probe.probe(node).lines().forEachIndexed { i, line -> f["v4l2.l" + i] = line }
+        }
 
         // --- inference backend availability ---
         f["backend.arm64"] = guard { if (Build.SUPPORTED_ABIS.any { it.startsWith("arm64") }) "yes" else "no" }
