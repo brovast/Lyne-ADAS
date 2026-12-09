@@ -36,6 +36,8 @@ import com.lyne.adas.l1.perf.PerfMonitor
 import com.lyne.adas.l1.perf.ThermalManager
 import com.lyne.adas.l1.perf.TierSelector
 import com.lyne.adas.l1.recording.RingBufferRecorder
+import com.lyne.adas.l1.sensors.GnssMonitor
+import com.lyne.adas.l1.sensors.GnssQuality
 import com.lyne.adas.l1.sensors.LightSensor
 import com.lyne.adas.l1.sensors.LocationProvider
 import com.lyne.adas.l1.sensors.MotionProvider
@@ -66,6 +68,7 @@ class AdasController(
     private val perf = PerfMonitor()
     private val thermal = ThermalManager(context)
     private val location = LocationProvider(context)
+    private val gnss = GnssMonitor(context)
     private val motion = MotionProvider(context)
     private val light = LightSensor(context)
     private val alerts = AlertManager(context)
@@ -138,7 +141,7 @@ class AdasController(
 
         session = DriveSession(System.currentTimeMillis())
 
-        if (location.hasPermission()) location.start()
+        if (location.hasPermission()) { location.start(); gnss.start() }
         if (motion.available) { motion.speedEstimator = location.estimator; motion.start() }
         light.start { night -> nightAuto = night; pushNight() }
         thermal.start { status, label ->
@@ -288,7 +291,9 @@ class AdasController(
         else if (System.currentTimeMillis() - startedMs < GPS_GRACE_MS) com.lyne.adas.l1.perf.GpsState.OK // first fix takes a moment
         else location.gpsState()
         val hints: List<DeviceHint> = DeviceGuidance.hints(batteryPct, charging, DeviceGuidance.thermalStatusFromLabel(perf.thermal), gps)
-        if (hints != _state.value.deviceHints) _state.value = _state.value.copy(deviceHints = hints)
+        val snap = gnss.snapshot(location.sourceLabel, location.fixAgeMs(), location.note)
+        val cur = _state.value
+        if (hints != cur.deviceHints || snap != cur.gnss) _state.value = cur.copy(deviceHints = hints, gnss = snap)
     }
 
     /** 1 Hz pipeline summary for bench/road testing: `adb logcat | grep Lyne/Diag`. */
@@ -309,7 +314,16 @@ class AdasController(
             r.laneSource.name, ll.confidence, if (ll.hasLeft) "%.1f".format(ll.leftM) else "-",
             if (ll.hasRight) "%.1f".format(ll.rightM) else "-", r.laneOffset?.let { "%.2f".format(it) } ?: "-",
             (r.topMessage ?: "-") + (if (r.leadBraking) " [BRK]" else ""),
-            diagEvents.toString().trim().ifEmpty { "-" }, objs))
+            diagEvents.toString().trim().ifEmpty { "-" }, objs) + " | " + gpsDiag())
+    }
+
+    /** One-line GPS health for `adb logcat | grep Lyne/Diag`: source, health, used/in-view sats. */
+    private fun gpsDiag(): String {
+        val s = gnss.snapshot(location.sourceLabel, location.fixAgeMs(), location.note)
+        return "gps=%s %d/%d cn0=%s src=%s fix=%s".format(
+            s.health.name, s.satsUsed, s.satsInView, GnssQuality.cn0(s.bestCn0),
+            s.source.ifEmpty { "-" }, GnssQuality.fixAge(s.fixAgeMs),
+        )
     }
 
     /** Camera geometry for this frame: stream FoV, mount height x auto-cal, IMU pitch/roll. */
@@ -416,7 +430,11 @@ class AdasController(
     }
 
     /** Location was granted while running (asked after start): begin GPS speed updates now. */
-    fun onLocationPermissionGranted() { if (started) location.start() }
+    fun onLocationPermissionGranted() {
+        if (!started) return
+        location.start()
+        gnss.start()
+    }
 
     fun isOnboarded(): Boolean = settings.onboarded
     fun needsDisclaimer(): Boolean = com.lyne.adas.l1.config.SafetyDisclaimer.needsAcceptance(settings.disclaimerAcceptedVersion)
@@ -544,6 +562,7 @@ class AdasController(
         camera.stop()
         thermal.stop()
         location.stop()
+        gnss.stop()
         motion.stop()
         light.stop()
         scheduler?.close()

@@ -47,6 +47,8 @@ data class AdasUiState(
     // Driver-safety guidance
     val cameraHealth: com.lyne.adas.l1.camera.CameraHealth = com.lyne.adas.l1.camera.CameraHealth(),
     val deviceHints: List<com.lyne.adas.l1.perf.DeviceHint> = emptyList(),
+    /** GNSS receiver snapshot: source, satellite counts, fix age (drives the 搜星 readout). */
+    val gnss: com.lyne.adas.l1.sensors.GnssSnapshot = com.lyne.adas.l1.sensors.GnssSnapshot(),
     /** Speed is held/dead-reckoned through a GPS outage, not a fresh GPS reading. */
     val speedEstimated: Boolean = false,
 )
