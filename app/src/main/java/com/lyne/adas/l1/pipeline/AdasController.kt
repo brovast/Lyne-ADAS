@@ -162,7 +162,10 @@ class AdasController(
             onReady = { pushBase(resolved.tier, resolved.probeSummary()) },
             onError = { t -> _state.value = _state.value.copy(error = t.message ?: "摄像头出错", cameraReady = false) },
             onDashcamBound = { ok -> if (ok) recorder?.onBound() else recorder?.onBindFailed() },
+            cameraId = settings.cameraId,
         )
+        _state.value = _state.value.copy(cameraId = settings.cameraId)
+        camera.availableCameras { list -> _state.value = _state.value.copy(cameras = list) }
         pushBase(resolved.tier, resolved.probeSummary())
         Log.i(TAG, "started tier=${resolved.tier} obj=${detectors?.obj?.name} lane=${detectors?.lane?.name} sign=${detectors?.sign?.name}")
     }
@@ -437,6 +440,13 @@ class AdasController(
         if (!started) return
         location.start(settings.locationSource)
         gnss.start()
+    }
+
+    /** Pick a physical camera (null = default back camera) and rebind the camera use cases. */
+    fun setCamera(cameraId: String?) {
+        settings.cameraId = cameraId
+        _state.value = _state.value.copy(cameraId = cameraId)
+        restart()
     }
 
     /** Pick the location engine (auto / system GNSS / Google fused) and restart the source. */

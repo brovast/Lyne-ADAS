@@ -1,7 +1,13 @@
 package com.lyne.adas.l1.camera
 
 import android.content.Context
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.Build
 import android.util.Size
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -30,6 +36,86 @@ class CameraController(
         Executors.newSingleThreadExecutor { r -> Thread(r, "lyne-analyzer") }
     private var provider: ProcessCameraProvider? = null
 
+    /**
+     * Enumerate EVERY camera the OS exposes - on a triple-rear phone that is three rear devices, not
+     * just the one CameraX picks by default - and mark which ones CameraX can actually open.
+     *
+     * Asynchronous because both the CameraManager list and the provider need CameraX initialised.
+     */
+    @OptIn(ExperimentalCamera2Interop::class)
+    fun availableCameras(onReady: (List<CameraChoice>) -> Unit) {
+        val future = ProcessCameraProvider.getInstance(context)
+        future.addListener({
+            try {
+                val cp = future.get()
+                provider = cp
+                val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+                val bindable = cp.availableCameraInfos
+                    .mapNotNull { info -> runCatching { Camera2CameraInfo.from(info).cameraId }.getOrNull() }
+                    .toSet()
+                val ids = try { manager?.cameraIdList ?: emptyArray() } catch (_: Throwable) { emptyArray() }
+                val list = ids.mapNotNull { id -> describe(manager, id, bindable.contains(id)) }
+                    .sortedWith(compareBy({ !it.backFacing }, { it.focalMm }, { it.id }))
+                    .toMutableList()
+                // On multi-camera phones the extra rear lenses often sit BEHIND the logical camera: the OS
+                // reports them only as physical ids and refuses to open them for a third-party app. List
+                // them anyway so the picker shows the real hardware instead of one rear lens.
+                val physical = LinkedHashSet<String>()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    ids.forEach { id ->
+                        runCatching { manager?.getCameraCharacteristics(id)?.physicalCameraIds }
+                            .getOrNull()?.let { physical += it }
+                    }
+                }
+                physical.removeAll(ids.toSet())
+                physical.sorted().forEach { id -> list += CameraChoice(id, backFacing = true, focalMm = 0f, selectable = false, physicalOnly = true) }
+                Log.i(TAG, "cameras: " + list.joinToString { "${it.label}${if (it.selectable) "" else "(仅系统可用)"} " } +
+                    "| CameraX binds ${bindable.size}/${ids.size}")
+                onReady(list)
+            } catch (t: Throwable) {
+                Log.w(TAG, "camera enumeration failed", t)
+                onReady(emptyList())
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    /** Read one camera's facing / focal length / sensor pixels; null when the OS hides it. */
+    private fun describe(manager: CameraManager?, id: String, selectable: Boolean): CameraChoice? = try {
+        val c = manager?.getCameraCharacteristics(id) ?: return null
+        val facing = c.get(CameraCharacteristics.LENS_FACING)
+        val focal = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+        val pixels = c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+        val mp = if (pixels != null) Math.round(pixels.width * pixels.height / 1_000_000f) else 0
+        CameraChoice(id, facing == CameraCharacteristics.LENS_FACING_BACK, focal, mp, selectable)
+    } catch (t: Throwable) {
+        Log.w(TAG, "camera $id not readable", t)
+        null
+    }
+
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun describe(info: CameraInfo): CameraChoice {
+        val camera2 = Camera2CameraInfo.from(info)
+        val focal = try {
+            camera2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+        } catch (_: Throwable) { 0f }
+        return CameraChoice(camera2.cameraId, info.lensFacing == CameraSelector.LENS_FACING_BACK, focal)
+    }
+
+    /** The saved camera, or the default back camera when it is missing / unset. */
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun selectorFor(cp: ProcessCameraProvider, cameraId: String?): CameraSelector {
+        if (cameraId == null) return CameraSelector.DEFAULT_BACK_CAMERA
+        val wanted = CameraSelector.Builder()
+            .addCameraFilter { infos -> infos.filter { describe(it).id == cameraId } }
+            .build()
+        val present = try { wanted.filter(cp.availableCameraInfos).isNotEmpty() } catch (_: Throwable) { false }
+        if (!present) {
+            Log.w(TAG, "camera $cameraId not available; using the default back camera")
+            return CameraSelector.DEFAULT_BACK_CAMERA
+        }
+        return wanted
+    }
+
     fun start(
         previewView: PreviewView?,
         analyzer: ImageAnalysis.Analyzer,
@@ -38,6 +124,7 @@ class CameraController(
         onReady: () -> Unit = {},
         onError: (Throwable) -> Unit = {},
         onDashcamBound: (Boolean) -> Unit = {},
+        cameraId: String? = null,
     ) {
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
@@ -61,26 +148,41 @@ class CameraController(
                     .build()
                     .also { it.setAnalyzer(analyzerExecutor, analyzer) }
 
-                val selector = CameraSelector.DEFAULT_BACK_CAMERA
+                var selector = selectorFor(cp, cameraId)
                 cp.unbindAll()
                 // Try binding the optional dashcam VideoCapture as a third use case; not all devices
                 // support Preview + Analysis + Video together, so fall back cleanly without it.
                 var dashcamBound = false
-                if (videoCapture != null) {
-                    try {
-                        cp.bindToLifecycle(lifecycleOwner, selector, preview, analysis, videoCapture)
-                        dashcamBound = true
-                        Log.i(TAG, "camera bound WITH dashcam; analysis target=$analysisTarget")
-                    } catch (t: Throwable) {
-                        Log.w(TAG, "3-use-case bind failed; retrying without dashcam", t)
-                        cp.unbindAll()
-                        cp.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
-                        Log.i(TAG, "camera bound (no dashcam); analysis target=$analysisTarget")
+                fun bind(sel: CameraSelector) {
+                    dashcamBound = false
+                    if (videoCapture != null) {
+                        try {
+                            cp.bindToLifecycle(lifecycleOwner, sel, preview, analysis, videoCapture)
+                            dashcamBound = true
+                            Log.i(TAG, "camera bound WITH dashcam; analysis target=$analysisTarget")
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "3-use-case bind failed; retrying without dashcam", t)
+                            cp.unbindAll()
+                            cp.bindToLifecycle(lifecycleOwner, sel, preview, analysis)
+                            Log.i(TAG, "camera bound (no dashcam); analysis target=$analysisTarget")
+                        }
+                    } else {
+                        cp.bindToLifecycle(lifecycleOwner, sel, preview, analysis)
+                        Log.i(TAG, "camera bound; analysis target=$analysisTarget")
                     }
-                } else {
-                    cp.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
-                    Log.i(TAG, "camera bound; analysis target=$analysisTarget")
                 }
+                try {
+                    bind(selector)
+                } catch (t: Throwable) {
+                    // Auxiliary lenses (macro/depth/aux tele) are listed by the OS but several ROMs refuse
+                    // to open them for third-party apps: keep the app running on the main camera instead.
+                    if (cameraId == null) throw t
+                    Log.w(TAG, "camera $cameraId could not be opened; falling back to the default back camera", t)
+                    cp.unbindAll()
+                    selector = CameraSelector.DEFAULT_BACK_CAMERA
+                    bind(selector)
+                }
+                Log.i(TAG, "camera bound; id=${cameraId ?: "default"} dashcam=$dashcamBound target=$analysisTarget")
                 onReady()
                 onDashcamBound(dashcamBound)
             } catch (t: Throwable) {

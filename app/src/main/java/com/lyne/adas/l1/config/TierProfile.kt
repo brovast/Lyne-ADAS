@@ -31,6 +31,28 @@ data class TierProfile(
     val inferenceQueueDepth: Int = 1,
 ) {
     companion object {
+        /**
+         * Unlocked / 狂暴: never auto-selected, only forced from the developer options. Biggest
+         * analysis frame, every detector on every frame, deepest queue and all six CPU threads.
+         * Thermal throttling still applies - the point is to hit the hardware ceiling before it does.
+         */
+        val TIER_S = TierProfile(
+            tier = DeviceTier.S,
+            inputResolution = 512,
+            targetFps = 60,
+            objectCadence = 1,
+            laneCadence = 1,
+            signCadence = 1,
+            backendPreference = BackendPreference.NNAPI_THEN_GPU,
+            inferenceThreads = 6,
+            pixelFormat = PixelFormat.ARGB_8888,
+            useNanoModels = false,
+            useSegModel = true,
+            allowDashcam = true,
+            features = FeatureFlags.ALL,
+            inferenceQueueDepth = 2,
+        )
+
         val TIER_A = TierProfile(
             tier = DeviceTier.A,
             inputResolution = 384,
@@ -86,6 +108,7 @@ data class TierProfile(
         )
 
         fun forTier(tier: DeviceTier): TierProfile = when (tier) {
+            DeviceTier.S -> TIER_S
             DeviceTier.A -> TIER_A
             DeviceTier.B -> TIER_B
             DeviceTier.C -> TIER_C

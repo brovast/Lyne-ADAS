@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
@@ -76,6 +77,7 @@ fun SettingsScreen(
     onClose: () -> Unit,
     onSetLocationSource: (LocationSource) -> Unit = {},
     onSetConstellation: (ConstellationPref) -> Unit = {},
+    onSetCamera: (String?) -> Unit = {},
     onOpenCalibration: () -> Unit = {},
     onOpenClips: () -> Unit = {},
     /** Extra cards supplied by the host (e.g. the car Bluetooth reminder). */
@@ -159,6 +161,41 @@ fun SettingsScreen(
 
             SectionLabel("摄像头")
             SurfaceCard {
+                // Only worth showing when the phone really has more than one camera: on a single-camera
+                // device the extra row is noise, and the default back camera is already the right answer.
+                if (state.cameras.size > 1) {
+                    val selectable = state.cameras.filter { it.selectable }
+                    val locked = state.cameras.filter { !it.selectable }
+                    val current = state.cameras.firstOrNull { it.id == state.cameraId }?.label ?: "自动（后置主摄）"
+                    ListRow("摄像头", current, Icons.Filled.PhotoCamera)
+                    // Every camera the OS exposes is listed; the ones CameraX cannot open are named so the
+                    // driver sees the whole hardware instead of wondering why only one rear lens exists.
+                    Text(
+                        "本机共 ${state.cameras.size} 颗摄像头（可选 ${selectable.size} 颗）",
+                        color = p.textDim, fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 6.dp),
+                    )
+                    FlowRow(
+                        Modifier.padding(start = 66.dp, end = 16.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Chip("自动", state.cameraId == null) { onSetCamera(null) }
+                        selectable.forEach { c -> Chip(c.label, state.cameraId == c.id) { onSetCamera(c.id) } }
+                    }
+                    if (locked.isNotEmpty()) {
+                        Text(
+                            "系统未开放给第三方应用：" + locked.joinToString("、") { it.label },
+                            color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
+                            modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 6.dp),
+                        )
+                    }
+                    Text(
+                        "主摄视场最标准，超广角能拍到更多车道但距离会偏大；换摄像头会重新标定。",
+                        color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
+                        modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                    )
+                    RowDivider()
+                }
                 ListRow(
                     "标定", if (state.calibrated) "支架、摄像头高度与精度检查" else "尚未设置：选择车型以获得准确的测距",
                     Icons.Filled.Straighten, iconTint = if (state.calibrated) p.accent else p.caution, onClick = onOpenCalibration,
@@ -262,7 +299,7 @@ private fun DeveloperOptions(
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("自动", false) { onSetTier(null) }
-                DeviceTier.entries.forEach { t -> Chip(t.name, state.tier == t) { onSetTier(t) } }
+                DeviceTier.entries.forEach { t -> Chip(t.label, state.tier == t) { onSetTier(t) } }
             }
             Text(state.probeSummary, color = p.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         }

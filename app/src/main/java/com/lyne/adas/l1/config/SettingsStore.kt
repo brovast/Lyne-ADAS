@@ -49,6 +49,11 @@ class SettingsStore(context: Context) {
         get() = runCatching { LocationSource.valueOf(prefs.getString(K_LOC_SRC, "AUTO")!!) }.getOrDefault(LocationSource.AUTO)
         set(v) = prefs.edit().putString(K_LOC_SRC, v.name).apply()
 
+    /** Selected physical camera id; null = the device's default back camera. */
+    var cameraId: String?
+        get() = prefs.getString(K_CAMERA, null)
+        set(v) = prefs.edit().apply { if (v == null) remove(K_CAMERA) else putString(K_CAMERA, v) }.apply()
+
     /** Which constellations the satellite readout counts (GPS / 北斗 / all). */
     var constellation: ConstellationPref
         get() = runCatching { ConstellationPref.valueOf(prefs.getString(K_CONST, "ALL")!!) }.getOrDefault(ConstellationPref.ALL)
@@ -109,6 +114,7 @@ class SettingsStore(context: Context) {
         private const val K_DN = "daynight"
         private const val K_LOC_SRC = "loc_source"
         private const val K_CONST = "constellation"
+        private const val K_CAMERA = "camera_id"
         private const val K_TTC_C = "ttc_caution"
         private const val K_TTC_X = "ttc_critical"
         private const val K_HW_W = "hw_warn"

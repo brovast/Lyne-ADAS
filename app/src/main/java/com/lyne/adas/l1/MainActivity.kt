@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
                     onClose = { screen = Screen.HUD },
                     onSetLocationSource = { controller.setLocationSource(it) },
                     onSetConstellation = { controller.setConstellation(it) },
+                    onSetCamera = { controller.setCamera(it) },
                     onOpenCalibration = { calibBack = Screen.SETTINGS; screen = Screen.CALIB },
                     onOpenClips = { clipsBack = Screen.SETTINGS; screen = Screen.CLIPS },
                     extraCards = {

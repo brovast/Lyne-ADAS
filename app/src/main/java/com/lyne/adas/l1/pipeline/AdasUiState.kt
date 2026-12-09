@@ -51,6 +51,10 @@ data class AdasUiState(
     val gnss: com.lyne.adas.l1.sensors.GnssSnapshot = com.lyne.adas.l1.sensors.GnssSnapshot(),
     /** Which location engine the settings asked for. */
     val locationSource: com.lyne.adas.l1.config.LocationSource = com.lyne.adas.l1.config.LocationSource.AUTO,
+    /** Cameras the device exposes (camera picker); empty until CameraX has enumerated them. */
+    val cameras: List<com.lyne.adas.l1.camera.CameraChoice> = emptyList(),
+    /** Selected camera id; null = the default back camera. */
+    val cameraId: String? = null,
     /** Which constellations the 搜星 readout counts (GPS / 北斗 / all). */
     val constellation: com.lyne.adas.l1.config.ConstellationPref = com.lyne.adas.l1.config.ConstellationPref.ALL,
     /** Speed is held/dead-reckoned through a GPS outage, not a fresh GPS reading. */
