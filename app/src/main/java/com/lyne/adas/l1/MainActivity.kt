@@ -233,6 +233,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** A 180-degree flip is a configuration change without a recreate: re-apply the immersive flags. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        goImmersive()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) goImmersive()

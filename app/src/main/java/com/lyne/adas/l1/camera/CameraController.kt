@@ -37,6 +37,31 @@ class CameraController(
     private val analyzerExecutor: ExecutorService =
         Executors.newSingleThreadExecutor { r -> Thread(r, "lyne-analyzer") }
     private var provider: ProcessCameraProvider? = null
+    private var previewUseCase: Preview? = null
+    private var analysisUseCase: ImageAnalysis? = null
+    private val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+
+    /**
+     * A 180-degree flip keeps the window in landscape, so nothing recreates the use cases: the new
+     * display rotation has to be pushed into them, or the preview and the analysed frame stay upside
+     * down (and the model would see a rotated road).
+     */
+    private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            val r = currentRotation()
+            previewUseCase?.targetRotation = r
+            analysisUseCase?.targetRotation = r
+            Log.i(TAG, "display rotation -> $r (preview+analysis retargeted)")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun currentRotation(): Int = try {
+        if (Build.VERSION.SDK_INT >= 30) context.display?.rotation ?: android.view.Surface.ROTATION_90
+        else (context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.rotation
+    } catch (_: Throwable) { android.view.Surface.ROTATION_90 }
 
     /**
      * Enumerate EVERY camera the OS exposes - on a triple-rear phone that is three rear devices, not
@@ -158,7 +183,8 @@ class CameraController(
                 val cp = future.get()
                 provider = cp
 
-                val preview = Preview.Builder().build().also { p ->
+                val rotation = currentRotation()
+                val preview = Preview.Builder().setTargetRotation(rotation).build().also { p ->
                     previewView?.let { p.surfaceProvider = it.surfaceProvider }
                 }
 
@@ -169,6 +195,7 @@ class CameraController(
 
                 val fpsRange = requestFpsRange(cameraId, targetFps, cp)
                 val analysisBuilder = ImageAnalysis.Builder()
+                    .setTargetRotation(rotation)
                     .setResolutionSelector(resolution)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
@@ -183,6 +210,9 @@ class CameraController(
                 }
                 val analysis = analysisBuilder.build()
                     .also { it.setAnalyzer(analyzerExecutor, analyzer) }
+                previewUseCase = preview
+                analysisUseCase = analysis
+                displayManager?.registerDisplayListener(displayListener, null)
 
                 var selector = selectorFor(cp, cameraId)
                 cp.unbindAll()
@@ -236,6 +266,9 @@ class CameraController(
     }
 
     fun stop() {
+        try { displayManager?.unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
+        previewUseCase = null
+        analysisUseCase = null
         try { provider?.unbindAll() } catch (t: Throwable) { Log.w(TAG, "unbind failed", t) }
     }
 
