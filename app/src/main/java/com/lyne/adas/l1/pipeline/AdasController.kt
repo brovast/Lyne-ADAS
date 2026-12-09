@@ -20,11 +20,16 @@ import com.lyne.adas.l1.camera.FrameAnalyzer
 import com.lyne.adas.l1.camera.ImageBuffers
 import com.lyne.adas.l1.config.AdasConfig
 import com.lyne.adas.l1.config.DayNightMode
+import com.lyne.adas.l1.config.BackendChoice
+import com.lyne.adas.l1.config.ConstellationPref
 import com.lyne.adas.l1.config.DeviceTier
+import com.lyne.adas.l1.config.LocationSource
 import com.lyne.adas.l1.config.SensitivityPreset
 import com.lyne.adas.l1.config.SettingsStore
 import com.lyne.adas.l1.fusion.AdasEvent
 import com.lyne.adas.l1.fusion.FusionEngine
+import com.lyne.adas.l1.inference.Backend
+import com.lyne.adas.l1.inference.DelegateFactory
 import com.lyne.adas.l1.inference.DetectorProvider
 import com.lyne.adas.l1.inference.DetectorSet
 import com.lyne.adas.l1.inference.InferenceScheduler
@@ -36,6 +41,8 @@ import com.lyne.adas.l1.perf.PerfMonitor
 import com.lyne.adas.l1.perf.ThermalManager
 import com.lyne.adas.l1.perf.TierSelector
 import com.lyne.adas.l1.recording.RingBufferRecorder
+import com.lyne.adas.l1.sensors.GnssMonitor
+import com.lyne.adas.l1.sensors.GnssQuality
 import com.lyne.adas.l1.sensors.LightSensor
 import com.lyne.adas.l1.sensors.LocationProvider
 import com.lyne.adas.l1.sensors.MotionProvider
@@ -66,6 +73,7 @@ class AdasController(
     private val perf = PerfMonitor()
     private val thermal = ThermalManager(context)
     private val location = LocationProvider(context)
+    private val gnss = GnssMonitor(context)
     private val motion = MotionProvider(context)
     private val light = LightSensor(context)
     private val alerts = AlertManager(context)
@@ -122,6 +130,8 @@ class AdasController(
         val profile = resolved.profile
         perf.tierName = resolved.tier.name
         perf.inputResolution = profile.inputResolution
+        // Must happen before buildPipeline(): the engines read this when they choose a delegate.
+        applyBackendChoice(settings.backendChoice)
 
         baseIntrinsics = IntrinsicsReader.read(context)
         effIntrinsics = calibration.effectiveIntrinsics(baseIntrinsics)
@@ -138,7 +148,12 @@ class AdasController(
 
         session = DriveSession(System.currentTimeMillis())
 
-        if (location.hasPermission()) location.start()
+        _state.value = _state.value.copy(
+            locationSource = settings.locationSource,
+            constellation = settings.constellation,
+            backendChoice = settings.backendChoice,
+        )
+        if (location.hasPermission()) { location.start(settings.locationSource); gnss.start() }
         if (motion.available) { motion.speedEstimator = location.estimator; motion.start() }
         light.start { night -> nightAuto = night; pushNight() }
         thermal.start { status, label ->
@@ -156,7 +171,11 @@ class AdasController(
             onReady = { pushBase(resolved.tier, resolved.probeSummary()) },
             onError = { t -> _state.value = _state.value.copy(error = t.message ?: "摄像头出错", cameraReady = false) },
             onDashcamBound = { ok -> if (ok) recorder?.onBound() else recorder?.onBindFailed() },
+            cameraId = settings.cameraId,
+            targetFps = profile.cameraTargetFps,
         )
+        _state.value = _state.value.copy(cameraId = settings.cameraId)
+        camera.availableCameras { list -> _state.value = _state.value.copy(cameras = list) }
         pushBase(resolved.tier, resolved.probeSummary())
         Log.i(TAG, "started tier=${resolved.tier} obj=${detectors?.obj?.name} lane=${detectors?.lane?.name} sign=${detectors?.sign?.name}")
     }
@@ -288,7 +307,9 @@ class AdasController(
         else if (System.currentTimeMillis() - startedMs < GPS_GRACE_MS) com.lyne.adas.l1.perf.GpsState.OK // first fix takes a moment
         else location.gpsState()
         val hints: List<DeviceHint> = DeviceGuidance.hints(batteryPct, charging, DeviceGuidance.thermalStatusFromLabel(perf.thermal), gps)
-        if (hints != _state.value.deviceHints) _state.value = _state.value.copy(deviceHints = hints)
+        val snap = gnss.snapshot(location.sourceLabel, location.fixAgeMs(), location.note, _state.value.constellation)
+        val cur = _state.value
+        if (hints != cur.deviceHints || snap != cur.gnss) _state.value = cur.copy(deviceHints = hints, gnss = snap)
     }
 
     /** 1 Hz pipeline summary for bench/road testing: `adb logcat | grep Lyne/Diag`. */
@@ -309,7 +330,28 @@ class AdasController(
             r.laneSource.name, ll.confidence, if (ll.hasLeft) "%.1f".format(ll.leftM) else "-",
             if (ll.hasRight) "%.1f".format(ll.rightM) else "-", r.laneOffset?.let { "%.2f".format(it) } ?: "-",
             (r.topMessage ?: "-") + (if (r.leadBraking) " [BRK]" else ""),
-            diagEvents.toString().trim().ifEmpty { "-" }, objs))
+            diagEvents.toString().trim().ifEmpty { "-" }, objs) + " | " + gpsDiag() + " | " + perfDiag())
+    }
+
+    /** Frame accounting for the same log line: camera rate, conversion cost, pacing vs capacity drops. */
+    private fun perfDiag(): String {
+        val s = perf.snapshot()
+        return "cam=%.1f conv=%sms obj=%sms total=%sms skip=%d drop=%d nobuf=%d".format(
+            s.cameraFps,
+            s.stageMs["convert"]?.let { "%.0f".format(it) } ?: "-",
+            s.stageMs["object"]?.let { "%.0f".format(it) } ?: "-",
+            "%.0f".format(s.totalMs),
+            s.pacedSkipped, s.droppedFrames, s.noBufferFrames,
+        )
+    }
+
+    /** One-line GPS health for `adb logcat | grep Lyne/Diag`: source, health, used/in-view sats. */
+    private fun gpsDiag(): String {
+        val s = gnss.snapshot(location.sourceLabel, location.fixAgeMs(), location.note, _state.value.constellation)
+        return "gps=%s %d/%d cn0=%s src=%s fix=%s".format(
+            s.health.name, s.satsUsed, s.satsInView, GnssQuality.cn0(s.bestCn0),
+            s.source.ifEmpty { "-" }, GnssQuality.fixAge(s.fixAgeMs),
+        )
     }
 
     /** Camera geometry for this frame: stream FoV, mount height x auto-cal, IMU pitch/roll. */
@@ -368,6 +410,7 @@ class AdasController(
             dayNightMode = dayNightMode,
             sensitivity = settings.sensitivity,
             showPerf = config.showPerfOverlay,
+            keepScreenOn = config.keepScreenOn,
             cameraHeightM = cameraHeightM,
             vehiclePreset = calibration.vehiclePreset,
             autoCalEnabled = calibration.autoCalEnabled,
@@ -408,8 +451,62 @@ class AdasController(
         _state.value = _state.value.copy(showPerf = config.showPerfOverlay)
     }
 
+    fun toggleKeepScreenOn() {
+        config = config.copy(keepScreenOn = !config.keepScreenOn)
+        settings.saveConfig(config)
+        _state.value = _state.value.copy(keepScreenOn = config.keepScreenOn)
+    }
+
     /** Location was granted while running (asked after start): begin GPS speed updates now. */
-    fun onLocationPermissionGranted() { if (started) location.start() }
+    fun onLocationPermissionGranted() {
+        if (!started) return
+        location.start(settings.locationSource)
+        gnss.start()
+    }
+
+    /** Map the settings choice onto a forced backend (null = let the engine measure). */
+    private fun applyBackendChoice(choice: BackendChoice) {
+        DelegateFactory.forcedBackend = when (choice) {
+            BackendChoice.AUTO -> null
+            BackendChoice.GPU -> Backend.GPU
+            BackendChoice.NNAPI -> Backend.NNAPI
+            BackendChoice.CPU -> Backend.XNNPACK_CPU
+        }
+        Log.i(TAG, "backend choice=$choice forced=${DelegateFactory.forcedBackend}")
+    }
+
+    /** Force (or stop forcing) an inference backend; the pipeline is rebuilt so it takes effect. */
+    fun setBackend(choice: BackendChoice) {
+        settings.backendChoice = choice
+        _state.value = _state.value.copy(backendChoice = choice)
+        applyBackendChoice(choice)
+        restart()
+    }
+
+    /** Pick a physical camera (null = default back camera) and rebind the camera use cases. */
+    fun setCamera(cameraId: String?) {
+        settings.cameraId = cameraId
+        _state.value = _state.value.copy(cameraId = cameraId)
+        restart()
+    }
+
+    /** Pick the location engine (auto / system GNSS / Google fused) and restart the source. */
+    fun setLocationSource(src: LocationSource) {
+        settings.locationSource = src
+        _state.value = _state.value.copy(locationSource = src)
+        if (!started) return
+        location.stop()
+        location.start(src)
+        gnss.start()
+        pushDeviceHints()
+    }
+
+    /** Pick which constellations the 搜星 readout counts (GPS / 北斗 / all). */
+    fun setConstellation(pref: ConstellationPref) {
+        settings.constellation = pref
+        _state.value = _state.value.copy(constellation = pref)
+        pushDeviceHints()
+    }
 
     fun isOnboarded(): Boolean = settings.onboarded
     fun needsDisclaimer(): Boolean = com.lyne.adas.l1.config.SafetyDisclaimer.needsAcceptance(settings.disclaimerAcceptedVersion)
@@ -537,6 +634,7 @@ class AdasController(
         camera.stop()
         thermal.stop()
         location.stop()
+        gnss.stop()
         motion.stop()
         light.stop()
         scheduler?.close()

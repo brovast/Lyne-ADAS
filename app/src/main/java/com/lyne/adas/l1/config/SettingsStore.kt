@@ -44,6 +44,26 @@ class SettingsStore(context: Context) {
         get() = runCatching { DayNightMode.valueOf(prefs.getString(K_DN, "AUTO")!!) }.getOrDefault(DayNightMode.AUTO)
         set(v) = prefs.edit().putString(K_DN, v.name).apply()
 
+    /** Which location engine to use (auto / platform GNSS / Google fused). */
+    var locationSource: LocationSource
+        get() = runCatching { LocationSource.valueOf(prefs.getString(K_LOC_SRC, "AUTO")!!) }.getOrDefault(LocationSource.AUTO)
+        set(v) = prefs.edit().putString(K_LOC_SRC, v.name).apply()
+
+    /** Preferred inference backend (auto = measured winner, otherwise a forced override). */
+    var backendChoice: BackendChoice
+        get() = runCatching { BackendChoice.valueOf(prefs.getString(K_BACKEND, "AUTO")!!) }.getOrDefault(BackendChoice.AUTO)
+        set(v) = prefs.edit().putString(K_BACKEND, v.name).apply()
+
+    /** Selected physical camera id; null = the device's default back camera. */
+    var cameraId: String?
+        get() = prefs.getString(K_CAMERA, null)
+        set(v) = prefs.edit().apply { if (v == null) remove(K_CAMERA) else putString(K_CAMERA, v) }.apply()
+
+    /** Which constellations the satellite readout counts (GPS / 北斗 / all). */
+    var constellation: ConstellationPref
+        get() = runCatching { ConstellationPref.valueOf(prefs.getString(K_CONST, "ALL")!!) }.getOrDefault(ConstellationPref.ALL)
+        set(v) = prefs.edit().putString(K_CONST, v.name).apply()
+
     /** Build an AdasConfig from stored values, defaulting to the current sensitivity preset. */
     fun loadConfig(): AdasConfig {
         val d = sensitivity.apply(AdasConfig.DEFAULT)
@@ -59,6 +79,7 @@ class SettingsStore(context: Context) {
             videoTestMode = prefs.getBoolean(K_VIDEO, d.videoTestMode),
             videoTestSpeedKph = prefs.getInt(K_VIDEO_SPD, d.videoTestSpeedKph),
             showPerfOverlay = prefs.getBoolean(K_PERF, d.showPerfOverlay),
+            keepScreenOn = prefs.getBoolean(K_KEEP_SCREEN, d.keepScreenOn),
             emitRovixSidecar = prefs.getBoolean(K_ROVIX, d.emitRovixSidecar),
             dashcamEnabled = prefs.getBoolean(K_DASH, d.dashcamEnabled),
             voiceAlerts = prefs.getBoolean(K_VOICE, d.voiceAlerts),
@@ -73,7 +94,7 @@ class SettingsStore(context: Context) {
             .putFloat(K_SCORE, c.objectScoreThreshold).putInt(K_OVSP, c.overspeedToleranceKph)
             .putFloat(K_EGO, c.egoPathHalfWidthFrac)
             .putBoolean(K_INJECT, c.debugInjectSynthetic)
-            .putBoolean(K_VIDEO, c.videoTestMode).putInt(K_VIDEO_SPD, c.videoTestSpeedKph).putBoolean(K_PERF, c.showPerfOverlay)
+            .putBoolean(K_VIDEO, c.videoTestMode).putInt(K_VIDEO_SPD, c.videoTestSpeedKph).putBoolean(K_PERF, c.showPerfOverlay).putBoolean(K_KEEP_SCREEN, c.keepScreenOn)
             .putBoolean(K_ROVIX, c.emitRovixSidecar).putBoolean(K_DASH, c.dashcamEnabled)
             .putBoolean(K_VOICE, c.voiceAlerts).putBoolean(K_ACCLOG, c.accuracyLog)
             .apply()
@@ -96,6 +117,10 @@ class SettingsStore(context: Context) {
         private const val K_CAR_LAST = "car_bt_last"
         private const val K_SENS = "sensitivity"
         private const val K_DN = "daynight"
+        private const val K_LOC_SRC = "loc_source"
+        private const val K_CONST = "constellation"
+        private const val K_CAMERA = "camera_id"
+        private const val K_BACKEND = "backend"
         private const val K_TTC_C = "ttc_caution"
         private const val K_TTC_X = "ttc_critical"
         private const val K_HW_W = "hw_warn"
@@ -105,6 +130,7 @@ class SettingsStore(context: Context) {
         private const val K_EGO = "ego_half"
         private const val K_INJECT = "inject"
         private const val K_PERF = "perf"
+        private const val K_KEEP_SCREEN = "keep_screen_on"
         private const val K_ROVIX = "rovix"
         private const val K_DASH = "dashcam"
         private const val K_VIDEO = "video_test"

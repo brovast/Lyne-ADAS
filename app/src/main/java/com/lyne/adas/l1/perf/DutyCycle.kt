@@ -30,18 +30,23 @@ class DutyCycle(private val targetFps: Int) {
         return pace
     }
 
-    /** Minimum gap between object frames. */
-    fun objIntervalMs(): Long = when (pace) {
-        Pace.STOPPED -> STOPPED_OBJ_INTERVAL_MS
-        Pace.SLOW -> SLOW_OBJ_INTERVAL_MS
-        Pace.MOVING -> 1000L / targetFps.coerceAtLeast(1)
+    /** A tier may ask for no pacing at all (the 狂暴 performance mode): 0 = unlimited. */
+    private val unlimited: Boolean get() = targetFps <= 0
+
+    /** Minimum gap between object frames; 0 = no gap (unlimited). */
+    fun objIntervalMs(): Long = when {
+        unlimited -> 0L
+        pace == Pace.STOPPED -> STOPPED_OBJ_INTERVAL_MS
+        pace == Pace.SLOW -> SLOW_OBJ_INTERVAL_MS
+        else -> 1000L / targetFps.coerceAtLeast(1)
     }
 
-    /** Minimum gap between drivable-area segmentations. */
-    fun segIntervalMs(): Long = when (pace) {
-        Pace.STOPPED -> STOPPED_SEG_INTERVAL_MS
-        Pace.SLOW -> SLOW_SEG_INTERVAL_MS
-        Pace.MOVING -> MOVING_SEG_INTERVAL_MS
+    /** Minimum gap between drivable-area segmentations; 0 = as often as the seg worker is free. */
+    fun segIntervalMs(): Long = when {
+        unlimited -> 0L
+        pace == Pace.STOPPED -> STOPPED_SEG_INTERVAL_MS
+        pace == Pace.SLOW -> SLOW_SEG_INTERVAL_MS
+        else -> MOVING_SEG_INTERVAL_MS
     }
 
     companion object {

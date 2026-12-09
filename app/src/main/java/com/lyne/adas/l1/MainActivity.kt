@@ -10,7 +10,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.togetherWith
+import android.view.WindowManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +91,15 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Root() {
         val state by controller.state.collectAsStateWithLifecycle()
+        // The manifest no longer forces the screen on: the Display setting drives the window flag
+        // instead, so the switch can actually turn it off.
+        LaunchedEffect(state.keepScreenOn) {
+            if (state.keepScreenOn) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
         LyneTheme(night = state.isNight) {
             var screen by remember { mutableStateOf(Screen.HUD) }
             // Where back returns to for screens reachable from more than one place.
@@ -147,8 +158,13 @@ class MainActivity : ComponentActivity() {
                     onSetTier = { controller.setTierOverride(it) },
                     onSetDayNight = { controller.setDayNightMode(it) },
                     onTogglePerf = { controller.togglePerf() },
+                    onToggleKeepScreenOn = { controller.toggleKeepScreenOn() },
                     onShareAccuracyLog = { controller.shareAccuracyLog() },
                     onClose = { screen = Screen.HUD },
+                    onSetLocationSource = { controller.setLocationSource(it) },
+                    onSetConstellation = { controller.setConstellation(it) },
+                    onSetCamera = { controller.setCamera(it) },
+                    onSetBackend = { controller.setBackend(it) },
                     onOpenCalibration = { calibBack = Screen.SETTINGS; screen = Screen.CALIB },
                     onOpenClips = { clipsBack = Screen.SETTINGS; screen = Screen.CLIPS },
                     extraCards = {
@@ -215,6 +231,12 @@ class MainActivity : ComponentActivity() {
                 layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+    }
+
+    /** A 180-degree flip is a configuration change without a recreate: re-apply the immersive flags. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        goImmersive()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

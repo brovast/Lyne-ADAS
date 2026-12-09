@@ -73,13 +73,19 @@ class LiteRtEngine private constructor(
         fun create(model: ByteBuffer, pref: BackendPreference, threads: Int): LiteRtEngine {
             val key = "${model.capacity()}|$pref|$threads"
             val token = "m${model.capacity()}"
-            val candidates = candidates(pref, threads)
-            val known = chosen[key] ?: store?.get(key)?.let(Candidate::decode)
-            val order = if (known != null) listOf(known) + (candidates - known) else candidates
+            val forced = DelegateFactory.forcedBackend
+            val tierCandidates = candidates(pref, threads)
+            // A forced backend may not be in the tier's list at all (e.g. GPU on the entry tier).
+            val candidates =
+                if (forced != null && tierCandidates.none { it.backend == forced }) tierCandidates + Candidate(forced, threads)
+                else tierCandidates
+            val known = if (forced == null) chosen[key] ?: store?.get(key)?.let(Candidate::decode) else null
+            val order = orderFor(candidates, known, forced)
             var best: LiteRtEngine? = null
             var bestMs = Double.MAX_VALUE
             var bestCandidate: Candidate? = null
             var lastError: Throwable? = null
+            val notes = StringBuilder()
             for (c0 in order) {
                 var c = c0
                 var engine = try { build(model, c, token) } catch (t: Throwable) { lastError = t; null }
@@ -88,10 +94,23 @@ class LiteRtEngine private constructor(
                     c = c.copy(fullPrecision = true)
                     engine = try { build(model, c, token) } catch (t: Throwable) { lastError = t; null }
                 }
-                if (engine == null) continue
-                if (known != null && c == known) { best = engine; break } // measured earlier this run
+                if (engine == null) {
+                    notes.append(c.backend.name).append(" 不可用; ")
+                    continue
+                }
+                if (known != null && c == known) {
+                    notes.append(c.label).append(" 已实测; ")
+                    best = engine; break // measured earlier this run
+                }
                 val ms = engine.timeRunsMs()
+                notes.append(c.label).append(' ').append("%.1f".format(ms)).append("ms; ")
                 Log.i(TAG, "backend ${c.label} in=${engine.inputShape.contentToString()} ${"%.1f".format(ms)} ms/run")
+                if (forced != null && c.backend == forced) {
+                    // The driver asked for this one: keep it however it timed (the measurement is only logged).
+                    Log.i(TAG, "backend ${c.label} kept by the settings override")
+                    best?.close(); best = engine; bestMs = 0.0; bestCandidate = c
+                    break
+                }
                 // The GPU is otherwise idle: running a model there leaves the CPU cores to the other
                 // model, the camera and the UI, so it wins unless it is clearly slower (it is also
                 // the cooler way to run a conv net on mid-range phones).
@@ -99,12 +118,30 @@ class LiteRtEngine private constructor(
                 if (score < bestMs) { best?.close(); best = engine; bestMs = score; bestCandidate = c } else engine.close()
             }
             val engine = best ?: throw IllegalStateException("No usable inference backend for this model", lastError)
-            bestCandidate?.let { chosen[key] = it; store?.put(key, it.encode()) }
-            Log.i(TAG, "engine ready on backend=${engine.backend} in=${engine.inputShape.contentToString()}")
+            // Only automatic measurements are remembered: a forced backend must not poison the cache.
+            if (forced == null) bestCandidate?.let { chosen[key] = it; store?.put(key, it.encode()) }
+            decisions[engine.inputShape.contentToString()] = notes.toString().trim().trimEnd(';') + " → " + engine.backend.name
+            Log.i(TAG, "engine ready on backend=${engine.backend}${if (forced != null) " (forced)" else ""} in=${engine.inputShape.contentToString()}")
             return engine
         }
 
-        private data class Candidate(val backend: Backend, val threads: Int, val fullPrecision: Boolean = false) {
+        /**
+         * The attempt order: a forced backend goes first no matter what was measured before; otherwise
+         * the remembered winner is tried first and the rest follow as fallbacks.
+         */
+        internal fun orderBackends(available: List<Backend>, known: Backend?, forced: Backend?): List<Backend> = when {
+            forced != null -> available.filter { it == forced } + available.filter { it != forced }
+            known != null -> listOf(known) + available.filter { it != known }
+            else -> available
+        }
+
+        private fun orderFor(candidates: List<Candidate>, known: Candidate?, forced: Backend?): List<Candidate> {
+            val rank = orderBackends(candidates.map { it.backend }.distinct(), known?.backend, forced)
+            val sorted = candidates.sortedBy { rank.indexOf(it.backend).coerceAtLeast(0) }
+            return if (known != null) listOf(known) + sorted.filter { it != known } else sorted
+        }
+
+        internal data class Candidate(val backend: Backend, val threads: Int, val fullPrecision: Boolean = false) {
             fun encode() = "${backend.name}|$threads|$fullPrecision"
 
             companion object {
@@ -125,6 +162,13 @@ class LiteRtEngine private constructor(
 
         private val chosen = java.util.concurrent.ConcurrentHashMap<String, Candidate>()
 
+        /** Per-input-shape reason for the last backend decision, shown in the settings screen. */
+        private val decisions = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        /** Compact "why this backend" summary, e.g. "[1, 320, 320, 3]: GPU 不可用; CPU 8.1ms; → XNNPACK_CPU". */
+        val decisionSummary: String
+            get() = decisions.entries.joinToString(" · ") { "${it.key}: ${it.value}" }
+
         /** Persists the measured winner per model, so the timing run happens once per phone, not every start. */
         interface Store { fun get(key: String): String?; fun put(key: String, value: String) }
 
@@ -134,6 +178,7 @@ class LiteRtEngine private constructor(
         fun attachStore(context: android.content.Context, appVersion: Int) {
             val prefs = context.getSharedPreferences("lyne_backend", android.content.Context.MODE_PRIVATE)
             DelegateFactory.gpuCacheDir = context.codeCacheDir.absolutePath
+            DelegateFactory.attachGuard(prefs)
             val stamp = "${android.os.Build.FINGERPRINT}|$appVersion"
             if (prefs.getString("stamp", null) != stamp) prefs.edit().clear().putString("stamp", stamp).apply()
             store = object : Store {
@@ -143,13 +188,24 @@ class LiteRtEngine private constructor(
         }
 
         /** CPU at the tier's thread count and at 4 (two big + two little cores on most mid-range SoCs). */
-        private fun candidates(pref: BackendPreference, threads: Int): List<Candidate> =
+        internal fun candidates(pref: BackendPreference, threads: Int): List<Candidate> =
             DelegateFactory.order(pref).flatMap { b ->
                 if (b == Backend.XNNPACK_CPU) listOf(threads, 4).distinct().map { Candidate(b, it) }
                 else listOf(Candidate(b, threads))
             }
 
         private fun build(model: ByteBuffer, c: Candidate, token: String): LiteRtEngine? {
+            val gpu = c.backend == Backend.GPU
+            // Arm the crash guard before touching the GPU delegate; clearing it means we survived the build.
+            if (gpu) DelegateFactory.markGpuAttempt(started = true)
+            try {
+                return buildUnguarded(model, c, token)
+            } finally {
+                if (gpu) DelegateFactory.markGpuAttempt(started = false)
+            }
+        }
+
+        private fun buildUnguarded(model: ByteBuffer, c: Candidate, token: String): LiteRtEngine? {
             val built = DelegateFactory.build(c.backend, c.threads, c.fullPrecision, token) ?: return null
             var interpreter: Interpreter? = null
             try {

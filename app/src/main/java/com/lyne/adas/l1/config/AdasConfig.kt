@@ -72,6 +72,8 @@ data class AdasConfig(
     val videoTestMode: Boolean = false,
     val videoTestSpeedKph: Int = 50,
     val showPerfOverlay: Boolean = false,
+    /** Keep the display awake while the driving screen is visible (window FLAG_KEEP_SCREEN_ON). */
+    val keepScreenOn: Boolean = true,
     val emitRovixSidecar: Boolean = true,
     val dashcamEnabled: Boolean = false, // feature-flagged OFF by default
     val dashcamSeconds: Int = 12,

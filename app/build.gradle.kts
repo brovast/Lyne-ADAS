@@ -33,8 +33,8 @@ android {
         applicationId = "com.lyne.adas.l1"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "2.3"
+        versionCode = 6
+        versionName = "2.3.1"
 
         vectorDrawables { useSupportLibrary = true }
     }

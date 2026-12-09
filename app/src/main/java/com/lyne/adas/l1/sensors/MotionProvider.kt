@@ -47,8 +47,24 @@ class MotionProvider(private val context: Context) : SensorEventListener {
     private var lastMountNs = 0L
     private var rotation = Surface.ROTATION_90
 
+    private val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+
+    /** The HUD can be mounted either way round: follow the display so the tilt signs stay honest. */
+    private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            val r = displayRotation()
+            if (r != rotation) {
+                rotation = r
+                Log.i(TAG, "display rotation -> $r")
+            }
+        }
+    }
+
     fun start() {
         rotation = displayRotation()
+        displayManager?.registerDisplayListener(displayListener, null)
         gInit = false
         gravitySensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         accel?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
@@ -56,7 +72,10 @@ class MotionProvider(private val context: Context) : SensorEventListener {
         if (!available) Log.i(TAG, "no IMU sensors; mount pitch defaults, yaw-path disabled")
     }
 
-    fun stop() = sm.unregisterListener(this)
+    fun stop() {
+        sm.unregisterListener(this)
+        try { displayManager?.unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
+    }
 
     override fun onSensorChanged(e: SensorEvent) {
         when (e.sensor.type) {
@@ -91,12 +110,7 @@ class MotionProvider(private val context: Context) : SensorEventListener {
         val dt = if (lastMountNs == 0L) 0f else (tsNs - lastMountNs) / 1e9f
         lastMountNs = tsNs
         // Device axes -> screen axes (right, up). Toward-driver is device +Z for every rotation.
-        val (right, up) = when (rotation) {
-            Surface.ROTATION_90 -> -g[1] to g[0]
-            Surface.ROTATION_270 -> g[1] to -g[0]
-            Surface.ROTATION_180 -> -g[0] to -g[1]
-            else -> g[0] to g[1]
-        }
+        val (right, up) = ScreenAxes.rightUp(rotation, g[0], g[1])
         // Magnitude gate uses the raw accelerometer (TYPE_GRAVITY is always ~g by construction).
         val mag = if (gravitySensor != null && accel != null) sqrt(lin[0] * lin[0] + lin[1] * lin[1] + lin[2] * lin[2]) else Float.NaN
         val gz = g[2]

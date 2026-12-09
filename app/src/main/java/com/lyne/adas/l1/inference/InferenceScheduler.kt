@@ -2,10 +2,12 @@ package com.lyne.adas.l1.inference
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import com.lyne.adas.l1.config.ThermalGuard
 import com.lyne.adas.l1.config.TierProfile
 import com.lyne.adas.l1.logging.Log
 import com.lyne.adas.l1.perf.DegradationPlan
 import com.lyne.adas.l1.perf.DutyCycle
+import com.lyne.adas.l1.perf.FramePacer
 import com.lyne.adas.l1.perf.Pace
 import com.lyne.adas.l1.perf.PerfMonitor
 import com.lyne.adas.l1.perf.ThermalPolicy
@@ -44,7 +46,17 @@ class InferenceScheduler(
 
     // Thermal degradation (policy evaluated on the inference thread).
     @Volatile private var thermalStatus = ThermalPolicy.STATUS_NONE
-    private val policy = ThermalPolicy(profile.targetFps.toFloat(), canUseSmallModel = detectors.smallObjFactory != null)
+    private val lenientGuard = profile.thermalGuard == ThermalGuard.LENIENT
+    // targetFps <= 0 means "no pacing" (the 狂暴 mode); the thermal yardstick still needs a number.
+    private val policy = ThermalPolicy(
+        (if (profile.targetFps > 0) profile.targetFps else 60).toFloat(),
+        canUseSmallModel = detectors.smallObjFactory != null,
+        // The beast mode is an explicit user choice: it only backs off at CRITICAL, never uses the small
+        // object model, and ignores the low-fps penalty (a low fps there means "at the ceiling", not heat).
+        guardFromStatus = if (lenientGuard) ThermalPolicy.STATUS_CRITICAL else ThermalPolicy.STATUS_MODERATE,
+        maxLevel = if (lenientGuard) 2 else ThermalPolicy.MAX_LEVEL,
+        allowFpsPenalty = !lenientGuard,
+    )
     private var lastPolicyMs = 0L
     private var smallObj: Detector<List<Detection>>? = null
     private var smallObjFailed = false
@@ -59,7 +71,8 @@ class InferenceScheduler(
 
     // Speed-aware duty cycle: the main cause of heat was running both models flat out all the time.
     private val duty = DutyCycle(profile.targetFps)
-    @Volatile private var lastAcceptMs = 0L
+    // Deadline pacing: a camera-period-long interval no longer costs every second frame (see FramePacer).
+    private val pacer = FramePacer()
     private var lastSegMs = 0L
 
     /** Ego speed (m/s, NaN = unknown), once per fused frame: sets how often the models run. */
@@ -73,8 +86,10 @@ class InferenceScheduler(
      * True if a frame submitted now would be processed. The analyzer asks first so it doesn't spend
      * a YUV conversion on a frame that would be thrown away.
      */
-    fun wantsFrame(nowMs: Long = System.currentTimeMillis()): Boolean =
-        !closed && inFlight.get() < queueDepth && nowMs - lastAcceptMs >= objIntervalMs()
+    fun wantsFrame(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (closed || inFlight.get() >= queueDepth) return false
+        return pacer.shouldAccept(nowMs, objIntervalMs())
+    }
 
     /** OS thermal status (PowerManager.THERMAL_STATUS_*). */
     fun setThermalStatus(status: Int) { thermalStatus = status }
@@ -88,13 +103,14 @@ class InferenceScheduler(
     fun submit(frame: CameraFrame): Boolean {
         if (closed) return false
         val now = System.currentTimeMillis()
-        if (now - lastAcceptMs < objIntervalMs()) return false // paced, not a drop
+        val interval = objIntervalMs()
+        if (!pacer.shouldAccept(now, interval)) return false // paced, not a drop
         if (inFlight.get() >= queueDepth) {
             perf.frameDropped()
             return false
         }
         inFlight.incrementAndGet()
-        lastAcceptMs = now
+        pacer.onAccepted(now, interval)
         perf.frameSubmitted()
         try {
             worker.execute { process(frame) }

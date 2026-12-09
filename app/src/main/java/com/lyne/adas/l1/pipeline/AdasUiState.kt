@@ -31,6 +31,8 @@ data class AdasUiState(
     val dayNightMode: DayNightMode = DayNightMode.AUTO,
     val sensitivity: SensitivityPreset = SensitivityPreset.NORMAL,
     val showPerf: Boolean = false,
+    /** Window flag: keep the display awake while a drive is on screen. */
+    val keepScreenOn: Boolean = true,
     val session: SessionStats? = null,
     val recentEvents: List<AdasEvent> = emptyList(),
     // Geometry / calibration
@@ -45,6 +47,18 @@ data class AdasUiState(
     // Driver-safety guidance
     val cameraHealth: com.lyne.adas.l1.camera.CameraHealth = com.lyne.adas.l1.camera.CameraHealth(),
     val deviceHints: List<com.lyne.adas.l1.perf.DeviceHint> = emptyList(),
+    /** GNSS receiver snapshot: source, satellite counts, fix age (drives the 搜星 readout). */
+    val gnss: com.lyne.adas.l1.sensors.GnssSnapshot = com.lyne.adas.l1.sensors.GnssSnapshot(),
+    /** Which location engine the settings asked for. */
+    val locationSource: com.lyne.adas.l1.config.LocationSource = com.lyne.adas.l1.config.LocationSource.AUTO,
+    /** Cameras the device exposes (camera picker); empty until CameraX has enumerated them. */
+    val cameras: List<com.lyne.adas.l1.camera.CameraChoice> = emptyList(),
+    /** Selected camera id; null = the default back camera. */
+    val cameraId: String? = null,
+    /** Preferred inference backend (auto = measured winner, otherwise forced). */
+    val backendChoice: com.lyne.adas.l1.config.BackendChoice = com.lyne.adas.l1.config.BackendChoice.AUTO,
+    /** Which constellations the 搜星 readout counts (GPS / 北斗 / all). */
+    val constellation: com.lyne.adas.l1.config.ConstellationPref = com.lyne.adas.l1.config.ConstellationPref.ALL,
     /** Speed is held/dead-reckoned through a GPS outage, not a fresh GPS reading. */
     val speedEstimated: Boolean = false,
 )

@@ -17,11 +17,17 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Straighten
@@ -49,10 +55,14 @@ import androidx.compose.ui.unit.sp
 import com.lyne.adas.l1.BuildConfig
 import com.lyne.adas.l1.config.AdasConfig
 import com.lyne.adas.l1.config.DayNightMode
+import com.lyne.adas.l1.config.BackendChoice
+import com.lyne.adas.l1.config.ConstellationPref
 import com.lyne.adas.l1.config.DeviceTier
+import com.lyne.adas.l1.config.LocationSource
 import com.lyne.adas.l1.config.SafetyDisclaimer
 import com.lyne.adas.l1.config.SensitivityPreset
 import com.lyne.adas.l1.diagnostics.DeviceDiagnostics
+import com.lyne.adas.l1.inference.LiteRtEngine
 import com.lyne.adas.l1.logging.CrashReporter
 import com.lyne.adas.l1.pipeline.AdasUiState
 
@@ -66,8 +76,13 @@ fun SettingsScreen(
     onSetTier: (DeviceTier?) -> Unit,
     onSetDayNight: (DayNightMode) -> Unit,
     onTogglePerf: () -> Unit,
+    onToggleKeepScreenOn: () -> Unit,
     onShareAccuracyLog: () -> Unit,
     onClose: () -> Unit,
+    onSetLocationSource: (LocationSource) -> Unit = {},
+    onSetConstellation: (ConstellationPref) -> Unit = {},
+    onSetCamera: (String?) -> Unit = {},
+    onSetBackend: (BackendChoice) -> Unit = {},
     onOpenCalibration: () -> Unit = {},
     onOpenClips: () -> Unit = {},
     /** Extra cards supplied by the host (e.g. the car Bluetooth reminder). */
@@ -98,6 +113,11 @@ fun SettingsScreen(
             SectionLabel("显示")
             SurfaceCard {
                 ListRow("主题", "自动：跟随车外光线", Icons.Filled.DarkMode)
+                SwitchRow(
+                    "运行时保持屏幕常亮",
+                    "驾驶界面显示期间不自动熄屏；关闭后按系统休眠时间熄屏",
+                    state.keepScreenOn, Icons.Filled.LightMode,
+                ) { onToggleKeepScreenOn() }
                 FlowRow(
                     Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -106,8 +126,81 @@ fun SettingsScreen(
                 }
             }
 
+            SectionLabel("定位")
+            SurfaceCard {
+                var showGnss by remember { mutableStateOf(false) }
+                ListRow(
+                    "GPS 搜星状态",
+                    "${state.gnss.healthLabel} · 已定位 ${state.gnss.satsUsed}/${state.gnss.satsInView} 颗 · ${state.gnss.source.ifEmpty { "未启动" }}",
+                    Icons.Filled.GpsFixed,
+                    iconTint = when (state.gnss.health) {
+                        com.lyne.adas.l1.sensors.GnssHealth.FIX -> p.ok
+                        com.lyne.adas.l1.sensors.GnssHealth.SEARCHING -> p.caution
+                        com.lyne.adas.l1.sensors.GnssHealth.NO_SOURCE -> p.critical
+                    },
+                    onClick = { showGnss = true },
+                ) { Chevron() }
+                if (showGnss) GnssPanel(state.gnss) { showGnss = false }
+                RowDivider()
+                ListRow("定位来源", state.locationSource.blurb, Icons.Filled.MyLocation)
+                FlowRow(
+                    Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LocationSource.entries.forEach { s -> Chip(s.label, state.locationSource == s) { onSetLocationSource(s) } }
+                }
+                RowDivider()
+                ListRow("星座", state.constellation.blurb, Icons.Filled.SatelliteAlt)
+                FlowRow(
+                    Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ConstellationPref.entries.forEach { c -> Chip(c.label, state.constellation == c) { onSetConstellation(c) } }
+                }
+                Text(
+                    "Android 不开放按星座开关硬件接收，北斗始终参与定位；这里决定搜星面板与“已定位”判定的统计口径。",
+                    color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
+                    modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                )
+            }
+
             SectionLabel("摄像头")
             SurfaceCard {
+                // Only worth showing when the phone really has more than one camera: on a single-camera
+                // device the extra row is noise, and the default back camera is already the right answer.
+                if (state.cameras.size > 1) {
+                    val selectable = state.cameras.filter { it.selectable }
+                    val locked = state.cameras.filter { !it.selectable }
+                    val current = state.cameras.firstOrNull { it.id == state.cameraId }?.label ?: "自动（后置主摄）"
+                    ListRow("摄像头", current, Icons.Filled.PhotoCamera)
+                    // Every camera the OS exposes is listed; the ones CameraX cannot open are named so the
+                    // driver sees the whole hardware instead of wondering why only one rear lens exists.
+                    Text(
+                        "本机共 ${state.cameras.size} 颗摄像头（可选 ${selectable.size} 颗）",
+                        color = p.textDim, fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 6.dp),
+                    )
+                    FlowRow(
+                        Modifier.padding(start = 66.dp, end = 16.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Chip("自动", state.cameraId == null) { onSetCamera(null) }
+                        selectable.forEach { c -> Chip(c.label, state.cameraId == c.id) { onSetCamera(c.id) } }
+                    }
+                    if (locked.isNotEmpty()) {
+                        Text(
+                            "系统未开放给第三方应用：" + locked.joinToString("、") { it.label },
+                            color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
+                            modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 6.dp),
+                        )
+                    }
+                    Text(
+                        "主摄视场最标准，超广角能拍到更多车道但距离会偏大；换摄像头会重新标定。",
+                        color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
+                        modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                    )
+                    RowDivider()
+                }
                 ListRow(
                     "标定", if (state.calibrated) "支架、摄像头高度与精度检查" else "尚未设置：选择车型以获得准确的测距",
                     Icons.Filled.Straighten, iconTint = if (state.calibrated) p.accent else p.caution, onClick = onOpenCalibration,
@@ -145,7 +238,7 @@ fun SettingsScreen(
                 ListRow("开发者选项", "诊断、日志、台架测试与阈值", Icons.Filled.Code, onClick = { showDev = !showDev }) {
                     Icon(if (showDev) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = p.textDim)
                 }
-                AnimatedVisibility(showDev) { DeveloperOptions(state, config, onApplyConfig, onSetTier, onTogglePerf, onShareAccuracyLog) }
+                AnimatedVisibility(showDev) { DeveloperOptions(state, config, onApplyConfig, onSetTier, onTogglePerf, onShareAccuracyLog, onSetBackend) }
             }
         }
     }
@@ -160,6 +253,7 @@ private fun DeveloperOptions(
     onSetTier: (DeviceTier?) -> Unit,
     onTogglePerf: () -> Unit,
     onShareAccuracyLog: () -> Unit,
+    onSetBackend: (BackendChoice) -> Unit = {},
 ) {
     val p = palette()
     val ctx = LocalContext.current
@@ -213,9 +307,39 @@ private fun DeveloperOptions(
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("自动", false) { onSetTier(null) }
-                DeviceTier.entries.forEach { t -> Chip(t.name, state.tier == t) { onSetTier(t) } }
+                DeviceTier.entries.forEach { t -> Chip(t.label, state.tier == t) { onSetTier(t) } }
             }
             Text(state.probeSummary, color = p.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(8.dp))
+            Text("推理后端", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            val current = state.perf?.backend?.name
+            val wanted = when (state.backendChoice) {
+                BackendChoice.AUTO -> null
+                BackendChoice.GPU -> "GPU"
+                BackendChoice.NNAPI -> "NNAPI"
+                BackendChoice.CPU -> "XNNPACK_CPU"
+            }
+            Text(
+                when {
+                    wanted == null -> "当前 ${current ?: "-"}（实测选出）"
+                    current == null -> "已选择 ${state.backendChoice.label}（等待首个模型加载）"
+                    current == wanted -> "当前 $current（已按上面选项固定）"
+                    // The forced backend is not what is running: say so instead of pretending it worked.
+                    else -> "已选择 ${state.backendChoice.label}，但本机回退到了 $current"
+                },
+                color = if (wanted != null && current != null && current != wanted) p.caution else p.textDim,
+                fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BackendChoice.entries.forEach { b -> Chip(b.label, state.backendChoice == b) { onSetBackend(b) } }
+            }
+            Text(state.backendChoice.blurb, color = p.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            // Why the engine ended on its backend: which candidates were unavailable or slower.
+            val decision = LiteRtEngine.decisionSummary
+            if (decision.isNotEmpty()) {
+                Text("上次实测：$decision", color = p.textDim, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+            }
         }
     }
 }
