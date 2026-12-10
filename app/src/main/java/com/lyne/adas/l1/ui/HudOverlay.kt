@@ -54,6 +54,8 @@ fun HudOverlay(
     laneSmoothing: SmoothingPreset = SmoothingPreset.STANDARD,
     /** Display-only time constant for the green drivable corridor. */
     guideSmoothing: SmoothingPreset = SmoothingPreset.STANDARD,
+    /** Half-lane width of the guide at the frame bottom, as a fraction of the image width. */
+    guideHalfLane: Float = GUIDE_HALF_AT_BOTTOM,
 ) {
     val measurer = rememberTextMeasurer()
     val boxes = remember { BoxAnimator() }
@@ -61,7 +63,7 @@ fun HudOverlay(
     val laneSmoother = remember { LaneLineSmoother() }
     val topFilter = remember { TopYFilter() }
     // [mask identity, filtered top, Corridor?]: the shape only has to be rebuilt when one of those moves.
-    val corridorCache = remember { arrayOfNulls<Any>(3) }
+
     // Redraw clock for box/corridor interpolation, capped at ~30 Hz (the display runs at 60-120 Hz,
     // and redrawing at that rate cost more CPU than the detector). Read only in the draw phase,
     // so it invalidates this canvas and never recomposes the screen.
@@ -77,23 +79,24 @@ fun HudOverlay(
         val anims = boxes.update(result?.objects.orEmpty(), now)
         val leadBottom = anims.firstOrNull { it.obj.isLead && it.alpha > 0.3f }?.b
 
-        // Corridor: the row grid comes from a filtered, quantized top row, so the per-row easing below
-        // always compares the same heights of road. Rebuild only when the mask or that top changed.
+        // The guide follows the ego lane the painted lines are tracking; the drivable-area mask is only
+        // a fallback. Building it from the lines is what keeps it on the lane the car is actually in
+        // instead of on whatever band the segmenter happened to call road.
+        laneSmoother.tauMs = laneSmoothing.laneTauMs
+        val lines = if (result != null) laneSmoother.update(result.laneLines, now) else null
+
         corridorSmoother.tauMs = guideSmoothing.guideTauMs
         topFilter.tauMs = if (guideSmoothing.guideTauMs <= 0f) 0f else guideSmoothing.guideTauMs * 2f
-        if (result != null) {
+        val corridor = if (result == null) {
+            corridorSmoother.update(null, now) // keep easing the last shape out
+        } else {
             val top = buildTop(result, leadBottom, topFilter, now)
-            if (corridorCache[0] !== result.lane || corridorCache[1] != top) {
-                corridorCache[0] = result.lane
-                corridorCache[1] = top
-                corridorCache[2] = buildCorridor(result, top)
-            }
+            // Measured lane when the painted lines are tracked, otherwise the parametric ego lane: the
+            // drivable-area mask is not a guide (it merges lanes, verges and exit ramps, and wanders).
+            corridorSmoother.update(guideFromLines(lines, top) ?: egoLaneGuide(result, top, guideHalfLane), now)
         }
-        val corridor = corridorSmoother.update(corridorCache[2] as Corridor?, now)
-        if (result != null && corridor != null) drawCorridor(corridor, result, map, palette, corridorSmoother.alpha)
         if (result != null) {
-            laneSmoother.tauMs = laneSmoothing.laneTauMs
-            val lines = laneSmoother.update(result.laneLines, now)
+            if (corridor != null) drawCorridor(corridor, result, map, palette, corridorSmoother.alpha)
             if (lines != null) drawLaneLines(lines, result, map, palette, laneSmoother.alpha)
             if (showHorizon) drawHorizon(result, map, palette)
         }
@@ -106,7 +109,14 @@ fun HudOverlay(
 
 // ---------------------------------------------------------------- corridor
 
-private const val MIN_LANE_CONF = 0.40f
+/** The guide appears slightly before lane-departure evidence does (0.40 on the warning path). */
+private const val GUIDE_MIN_LINE_CONF = 0.35f
+/** Fallback half-lane width of the guide at the frame bottom (settings default matches this). */
+private const val GUIDE_HALF_AT_BOTTOM = 0.34f
+/** Used only when the camera geometry is not available yet. */
+private const val GUIDE_DEFAULT_HORIZON = 0.45f
+/** Below this vertical span there is no lane left to draw. */
+private const val GUIDE_MIN_SPAN = 0.05f
 
 /**
  * Where the green shape ends, before filtering. The IMU horizon bounds how far the road can reach
@@ -120,15 +130,58 @@ private fun buildTop(r: FusionResult, leadBottom: Float?, filter: TopYFilter, no
     return filter.update(top, nowNs)
 }
 
-private fun buildCorridor(r: FusionResult, top: Float): Corridor? {
-    val lane = r.lane
-    if (lane.confidence < MIN_LANE_CONF) return null
-    val mask = lane.mask
-    return if (mask != null) Corridor.fromMask(mask, lane.maskW, lane.maskH, top)
-    else {
-        val l = lane.leftLaneX; val rr = lane.rightLaneX
-        if (l != null && rr != null) Corridor.fromEdges(lane.rows, l, rr, top) else null
+/**
+ * The guide as the ego lane itself: both tracked edges resampled onto the display rows, then carried
+ * past both ends of the measured band by linear extrapolation. Rows where either edge is missing are
+ * dropped rather than bending the shape, so a single dropped measurement narrows the band, not the lane.
+ */
+private fun guideFromLines(lines: LaneLines?, top: Float): Corridor? {
+    if (lines == null || lines.confidence < GUIDE_MIN_LINE_CONF) return null
+    val rows = ArrayList<Float>(lines.rows.size)
+    val left = ArrayList<Float>(lines.rows.size)
+    val right = ArrayList<Float>(lines.rows.size)
+    for (i in lines.rows.indices) {
+        val l = lines.leftX.getOrNull(i) ?: continue
+        val r = lines.rightX.getOrNull(i) ?: continue
+        if (l.isNaN() || r.isNaN() || r - l < 0.004f) continue
+        rows.add(lines.rows[i]); left.add(l); right.add(r)
     }
+    if (rows.size < 2) return null
+    return Corridor.fromEdges(rows.toFloatArray(), left.toFloatArray(), right.toFloatArray(), top)
+}
+
+/**
+ * The ego lane as a parametric shape instead of a measurement.
+ *
+ * While no painted line is tracked, the guide still has to sit on the lane the car is in. This draws that
+ * lane from the two things that are always available and already smoothed — the horizon (camera
+ * geometry) and the lane offset — with the width scaling as `y - horizon`, which is exactly the
+ * perspective factor: the shape converges on the vanishing point instead of being a fixed trapezoid.
+ * It cannot wander, because nothing in it is per-frame noisy.
+ */
+private fun egoLaneGuide(r: FusionResult, top: Float, halfAtBottom: Float): Corridor? {
+    val hzL = r.horizonLeftY; val hzR = r.horizonRightY
+    val hz = if (!hzL.isNaN() && !hzR.isNaN()) (hzL + hzR) / 2f else GUIDE_DEFAULT_HORIZON
+    val bottom = Corridor.BOTTOM
+    if (top >= bottom - GUIDE_MIN_SPAN) return null
+    // Half-lane width per unit of (y - horizon), pinned to a realistic lane at the bottom row.
+    val k = halfAtBottom.coerceIn(0.05f, 0.6f) / (bottom - hz.coerceIn(0.05f, bottom - GUIDE_MIN_SPAN))
+    // Half-lane units, positive = the car sits right of the lane centre, so the lane shifts left.
+    val offset = (r.laneOffset ?: 0f).coerceIn(-1.5f, 1.5f)
+    val rows = FloatArray(Corridor.N)
+    val left = FloatArray(Corridor.N)
+    val right = FloatArray(Corridor.N)
+    for (i in 0 until Corridor.N) {
+        val t = i / (Corridor.N - 1f)
+        // Denser near the horizon, matching the measured corridor's sampling.
+        val y = bottom - (bottom - top) * (1f - (1f - t) * (1f - t))
+        rows[i] = y
+        val half = (k * (y - hz)).coerceIn(0.004f, 0.92f)
+        val centre = 0.5f - offset * half
+        left[i] = centre - half
+        right[i] = centre + half
+    }
+    return Corridor(rows, left, right)
 }
 
 private fun DrawScope.drawCorridor(c: Corridor, r: FusionResult, map: Mapper, p: LynePalette, vis: Float) {

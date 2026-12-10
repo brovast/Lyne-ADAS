@@ -153,6 +153,17 @@ fun SettingsScreen(
                     }
                 }
                 RowDivider()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    SliderRow("引导线宽度", config.guideHalfLane, 0.12f, 0.5f) {
+                        onApplyConfig(config.copy(guideHalfLane = it))
+                    }
+                    Text(
+                        "未跟踪到车道线时，绿色引导线按这个半车道宽参数化绘制（透视收敛到消失点）。" +
+                            "支架越低、视场越宽，画面底部的车道看起来越宽，可在这里对齐实际车道。",
+                        color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
+                    )
+                }
+                RowDivider()
                 ListRow("车道线检测频率", laneEveryBlurb(config.laneLineEveryNth), Icons.Filled.Memory)
                 FlowRow(
                     Modifier.padding(start = 66.dp, end = 16.dp, bottom = 6.dp),

@@ -78,6 +78,7 @@ fun HudScreen(
             result = state.fusion, frameAspect = state.frameAspect, palette = p,
             modifier = Modifier.fillMaxSize(), showHorizon = state.showPerf,
             laneSmoothing = state.laneSmoothing, guideSmoothing = state.guideSmoothing,
+            guideHalfLane = state.guideHalfLane,
         )
 
         // Tapping the road brings the controls back (they fade out so the view stays clear).

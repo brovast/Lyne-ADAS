@@ -61,6 +61,8 @@ data class AdasUiState(
     val laneSmoothing: com.lyne.adas.l1.config.SmoothingPreset = com.lyne.adas.l1.config.SmoothingPreset.STANDARD,
     /** Display-only smoothing for the green drivable corridor. */
     val guideSmoothing: com.lyne.adas.l1.config.SmoothingPreset = com.lyne.adas.l1.config.SmoothingPreset.STANDARD,
+    /** Half-lane width of the green guide at the frame bottom (fraction of the image width). */
+    val guideHalfLane: Float = 0.34f,
     /** Which constellations the 搜星 readout counts (GPS / 北斗 / all). */
     val constellation: com.lyne.adas.l1.config.ConstellationPref = com.lyne.adas.l1.config.ConstellationPref.ALL,
     /** Speed is held/dead-reckoned through a GPS outage, not a fresh GPS reading. */

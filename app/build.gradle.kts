@@ -35,8 +35,8 @@ android {
         targetSdk = 36
         // Launcher edition: its own release line, starting at 1.0.0. The versionCode stays above the
         // main line's (6) so this still installs over an existing build of the same package.
-        versionCode = 7
-        versionName = "1.0.0"
+        versionCode = 8
+        versionName = "1.0.1"
 
         vectorDrawables { useSupportLibrary = true }
     }

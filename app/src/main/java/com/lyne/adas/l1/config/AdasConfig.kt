@@ -97,6 +97,13 @@ data class AdasConfig(
      */
     val laneSynthesizeMissing: Boolean = true,
 
+    /**
+     * Half-lane width of the green guide at the bottom of the frame, as a fraction of the image width.
+     * The guide is drawn parametrically while no painted line is tracked, so this is the one number that
+     * ties it to the real lane on a given mount (a low dash mount sees a wider lane at the frame bottom).
+     */
+    val guideHalfLane: Float = 0.34f,
+
     // --- HUD display smoothing (display-only; the fusion stage always sees the raw measurements) ---
     /** Time constant for the painted lane lines, in ms (never a per-frame alpha: see [SmoothingPreset]). */
     val laneLineSmoothing: SmoothingPreset = SmoothingPreset.STANDARD,

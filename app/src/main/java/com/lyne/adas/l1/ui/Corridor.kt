@@ -20,7 +20,7 @@ class Corridor(val rows: FloatArray, val left: FloatArray, val right: FloatArray
 
     companion object {
         const val N = 32
-        private const val BOTTOM = 0.99f
+        const val BOTTOM = 0.99f
         /** Max outward drift of a road edge per unit of image height going up (gentle curves only). */
         private const val MAX_OUTWARD_SLOPE = 0.2f
         /** The first (nearest) accepted row must span at least this share of the image width. */
@@ -226,18 +226,31 @@ class Corridor(val rows: FloatArray, val left: FloatArray, val right: FloatArray
             return Corridor(rows, smooth(smooth(left)), smooth(smooth(right))).takeIf { it.length >= 3 }
         }
 
+        /**
+         * Edge x at display row [y], linearly extrapolated past either end of the source rows.
+         *
+         * The guide has to reach the bottom of the frame and the horizon, while tracked lane lines only
+         * cover the measured band (0.06..0.92 of the image). Without extrapolation the very first display
+         * row fell outside every interval and [fromEdges] returned nothing at all.
+         */
         private fun interp(ys: FloatArray, xs: FloatArray, y: Float): Float {
-            var best = Float.NaN
-            for (k in 0 until ys.size - 1) {
-                val y0 = ys[k]; val y1 = ys[k + 1]
-                if ((y in y0..y1) || (y in y1..y0)) {
-                    val x0 = xs.getOrNull(k) ?: return Float.NaN; val x1 = xs.getOrNull(k + 1) ?: return Float.NaN
-                    if (x0.isNaN() || x1.isNaN()) return Float.NaN
-                    val t = if (abs(y1 - y0) < 1e-6f) 0f else (y - y0) / (y1 - y0)
-                    best = x0 + (x1 - x0) * t; break
-                }
+            val n = ys.size
+            if (n < 2) return Float.NaN
+            val ascending = ys[0] <= ys[n - 1]
+            var k = -1
+            for (i in 0 until n - 1) {
+                val y0 = ys[i]; val y1 = ys[i + 1]
+                if ((y in y0..y1) || (y in y1..y0)) { k = i; break }
             }
-            return best
+            if (k < 0) {
+                val below = if (ascending) y < ys[0] else y > ys[0]
+                k = if (below) 0 else n - 2
+            }
+            val y0 = ys[k]; val y1 = ys[k + 1]
+            val x0 = xs.getOrNull(k) ?: return Float.NaN; val x1 = xs.getOrNull(k + 1) ?: return Float.NaN
+            if (x0.isNaN() || x1.isNaN()) return Float.NaN
+            val t = if (abs(y1 - y0) < 1e-6f) 0f else (y - y0) / (y1 - y0)
+            return x0 + (x1 - x0) * t
         }
 
         /** 5-tap moving average over the valid prefix (keeps the ends anchored). */

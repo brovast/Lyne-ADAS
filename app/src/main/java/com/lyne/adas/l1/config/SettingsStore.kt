@@ -96,6 +96,7 @@ class SettingsStore(context: Context) {
             }.getOrDefault(d.laneGrid),
             laneHoldMs = prefs.getInt(K_LANE_HOLD, d.laneHoldMs).coerceIn(80, 800),
             laneSynthesizeMissing = prefs.getBoolean(K_LANE_SYNTH, d.laneSynthesizeMissing),
+            guideHalfLane = prefs.getFloat(K_GUIDE_HALF, d.guideHalfLane).coerceIn(0.12f, 0.5f),
         )
     }
 
@@ -113,6 +114,7 @@ class SettingsStore(context: Context) {
             .putInt(K_LANE_EVERY, c.laneLineEveryNth)
             .putString(K_LANE_GRID, c.laneGrid.name).putInt(K_LANE_HOLD, c.laneHoldMs)
             .putBoolean(K_LANE_SYNTH, c.laneSynthesizeMissing)
+            .putFloat(K_GUIDE_HALF, c.guideHalfLane)
             .apply()
     }
 
@@ -159,5 +161,6 @@ class SettingsStore(context: Context) {
         private const val K_LANE_GRID = "lane_grid"
         private const val K_LANE_HOLD = "lane_hold_ms"
         private const val K_LANE_SYNTH = "lane_synth"
+        private const val K_GUIDE_HALF = "guide_half"
     }
 }

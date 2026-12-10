@@ -157,6 +157,7 @@ class AdasController(
             backendChoice = settings.backendChoice,
             laneSmoothing = config.laneLineSmoothing,
             guideSmoothing = config.guideSmoothing,
+            guideHalfLane = config.guideHalfLane,
         )
         if (location.hasPermission()) { location.start(settings.locationSource); gnss.start() }
         if (motion.available) { motion.speedEstimator = location.estimator; motion.start() }
@@ -347,7 +348,7 @@ class AdasController(
         }
         val ps = perf.snapshot()
         val ll = r.laneLines
-        Log.i("Diag", "fps=%.1f th=%s deg=%s v=%s%s raw=%d trk=%d lead=%s±%s cl=%s ttc=%s fcw=%s vru=%s hw=%s ldw=%s lane=%s(lines %.2f %s/%s off=%s jit=%.4f) top=%s ev=%s | %s".format(
+        Log.i("Diag", "fps=%.1f th=%s deg=%s v=%s%s raw=%d trk=%d lead=%s±%s cl=%s ttc=%s fcw=%s vru=%s hw=%s ldw=%s lane=%s(lines %.2f %s/%s off=%s jit=%s) top=%s ev=%s | %s".format(
             ps.fps, ps.thermal, ps.degradeLabel, if (speedMps.isNaN()) "NaN" else "%.0f".format(speedMps * 3.6f),
             if (!config.videoTestMode && location.speedEstimated) "~" else "",
             r.detections.size, r.objects.size,

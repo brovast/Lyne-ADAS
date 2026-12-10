@@ -52,6 +52,11 @@ class LaneLineCore(
     /** Number of ridge points found on the last frame (diagnostics). */
     var lastPointCount = 0
         private set
+    /** Number of Hough peaks kept on the last frame (diagnostics). */
+    var lastPeakCount = 0
+        private set
+    /** Lane width of the last two-line fit in metres, NaN if never seen (diagnostics). */
+    val lastWidthM: Float get() = widthMem
 
     // --- scratch (allocated once) ---
     private val paint = FloatArray(gw * gh)
@@ -193,6 +198,7 @@ class LaneLineCore(
         lastPointCount = nPts
     }
 
+
     // ---------------------------------------------------------------- 3. hough + refit
     private fun hough() {
         java.util.Arrays.fill(acc, 0f)
@@ -230,6 +236,7 @@ class LaneLineCore(
                 pkXb[nPk] = refXb; pkS[nPk] = refS; pkRows[nPk] = refRows; nPk++
             }
         }
+        lastPeakCount = nPk
     }
 
     /** Least-squares refit of x = xb + s*dy on inliers (two passes). Result in refXb/refS/refRows. */
