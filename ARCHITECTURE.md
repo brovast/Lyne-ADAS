@@ -8,6 +8,11 @@ before changing the pipeline so the invariants below stay intact.
   (per-tier knobs as data), `FeatureFlags`, `SensitivityPreset`/`DayNightMode`, `SettingsStore`
   (SharedPreferences persistence of the tunable config + preset + day/night + onboarded flag).
   **All tuning is data here, not scattered in code.**
+- `config/HomeLauncher` - opt-in home-screen (launcher) role: enables the manifest's `.LauncherHome`
+  alias, asks the platform for `RoleManager.ROLE_HOME` (API 29+) or opens the system home-app page
+  (API 26-28), and hands the Home key back to the built-in launcher.
+  **The alias ships disabled: being someone's home screen must never be a side effect of installing
+  an ADAS app.**
 - `perf/` - `DeviceProber` (capability probe + CPU micro-benchmark), `TierSelector` (resolve + cache
   against a hardware fingerprint + override), `PerfMonitor` (EMA FPS/latency, drops, heap),
   `ThermalManager` (thermal → cadence multiplier).
@@ -80,6 +85,11 @@ before changing the pipeline so the invariants below stay intact.
    `./gradlew :app:testDebugUnitTest` green (zero false FCW in the steady/soak scenarios).
 8. **Lifecycle-safe.** `AdasController.stop()` tears down camera, sensors, thermal, scheduler and
    recycles pools; `start/stop` are idempotent and driven by Activity `onStart/onStop`.
+11. **Home-screen use stays opt-in.** `.LauncherHome` is `android:enabled="false"` in the manifest and
+    only `HomeLauncher.setOffered` turns it on; `MainActivity` is `singleTask` and treats Back/Home as
+    "return to the HUD" because the platform re-launches it on every Home press. Never add HOME to
+    MainActivity's own filter: Lyne must not appear in the system's home-app chooser until the driver
+    flips the switch in Settings.
 
 ## Deliberate deviations from a naive spec read (with rationale)
 - **RGBA_8888 analysis output** instead of manual YUV_420_888 conversion: fewer per-frame ops, no

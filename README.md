@@ -120,6 +120,7 @@ your results in an issue.
 | **Accuracy tools** | In-app parked range check, per-frame CSV log, and a validation script for radar or lidar comparisons |
 | **Guided calibration** | Live level bubble, vehicle-height presets, FoV, known-gap check, auto-cal status |
 | **Auto day / night** | Ambient-light-driven HUD theme |
+| **Home screen** | Optional: make Lyne the phone's home screen, so Home or a cold boot lands on the driving HUD; one switch in Settings hands the Home key back to the built-in launcher |
 
 ## How it works
 

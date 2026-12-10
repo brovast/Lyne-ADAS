@@ -24,9 +24,12 @@
         android:hardwareAccelerated="true"
         android:theme="@style/Theme.LyneADAS">
 
+        <!-- singleTask: as a home screen the platform re-launches this activity every time the Home
+             key is pressed, which must resume the existing task instead of stacking new instances. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:theme="@style/Theme.LyneADAS">
@@ -35,6 +38,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Home screen, opt-in. Disabled by default so the app never turns up in the system's
+             home-app chooser uninvited; Settings -> 主屏幕 enables it (config/HomeLauncher.kt) and
+             asks the platform for the home role. MAIN+HOME without LAUNCHER: no second app icon. -->
+        <activity-alias
+            android:name=".LauncherHome"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Disabled until the user turns on the car reminder; ACL_CONNECTED is an implicit-broadcast exception. -->
         <receiver

@@ -3,9 +3,11 @@ package com.lyne.adas.l1
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
@@ -23,6 +25,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lyne.adas.l1.config.DayNightMode
+import com.lyne.adas.l1.config.HomeLauncher
 import com.lyne.adas.l1.config.SettingsStore
 import com.lyne.adas.l1.startup.CarConnectPolicy
 import com.lyne.adas.l1.startup.CarConnectReceiver
@@ -51,6 +54,13 @@ class MainActivity : ComponentActivity() {
     private val onboarded = mutableStateOf(false)
     private val disclaimerOk = mutableStateOf(false)
 
+    // Home screen (launcher) role: opt-in, and read back from the platform so the switch never
+    // claims something the system settings could have changed behind our back.
+    private val launcherOffered = mutableStateOf(false)
+    private val launcherIsHome = mutableStateOf(false)
+    /** Bumped by every Home press that lands back here, so the HUD comes back to the front. */
+    private val homePresses = mutableStateOf(0)
+
     // "Remind me when my car connects" (Bluetooth) setting.
     private lateinit var settings: SettingsStore
     private val carReminder = mutableStateOf(false)
@@ -72,6 +82,10 @@ class MainActivity : ComponentActivity() {
     private val locationSettingsLauncher =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { refreshLocationState() }
 
+    /** The platform's own "make Lyne the home app?" dialog (API 29+); declining leaves the HUD as it is. */
+    private val homeRoleLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { syncLauncher() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         goImmersive()
@@ -83,6 +97,7 @@ class MainActivity : ComponentActivity() {
         disclaimerOk.value = !controller.needsDisclaimer()
         settings = SettingsStore(this)
         syncCarReminder()
+        syncLauncher()
 
         setContent { Root() }
         // First run: permissions are asked on the onboarding Permissions step, after explaining why.
@@ -106,6 +121,13 @@ class MainActivity : ComponentActivity() {
             var clipsBack by remember { mutableStateOf(Screen.SESSION) }
             var calibBack by remember { mutableStateOf(Screen.HUD) }
             var config by remember { mutableStateOf(controller.currentConfig()) }
+
+            // As the phone's home screen Back must not dump the driver on an empty screen: it returns
+            // to the HUD and stops there. Everywhere else Back keeps its usual meaning.
+            BackHandler(enabled = launcherIsHome.value) { if (screen != Screen.HUD) screen = Screen.HUD }
+            // Home key while Lyne is already up (singleTask) resumes the driving screen, not the page
+            // the driver happened to leave behind.
+            LaunchedEffect(homePresses.value) { if (homePresses.value > 0 && screen != Screen.HUD) screen = Screen.HUD }
 
             // First-run onboarding gates everything until completed.
             if (!onboarded.value) {
@@ -167,6 +189,10 @@ class MainActivity : ComponentActivity() {
                     onSetBackend = { controller.setBackend(it) },
                     onOpenCalibration = { calibBack = Screen.SETTINGS; screen = Screen.CALIB },
                     onOpenClips = { clipsBack = Screen.SETTINGS; screen = Screen.CLIPS },
+                    launcherOffered = launcherOffered.value,
+                    launcherIsHome = launcherIsHome.value,
+                    onSetLauncher = ::setLauncher,
+                    onOpenHomeAppSettings = { HomeLauncher.openHomeAppSettings(this@MainActivity) },
                     extraCards = {
                         CarReminderCard(
                             enabled = carReminder.value,
@@ -257,12 +283,39 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    override fun onResume() { super.onResume(); refreshLocationState() }
+    override fun onResume() { super.onResume(); refreshLocationState(); syncLauncher() }
     override fun onStop() { super.onStop(); controller.stop(); askedLocationThisVisit = false }
     override fun onDestroy() { super.onDestroy(); controller.release() }
 
+    /** The Home key re-delivers the HOME intent to the running instance instead of starting a new one. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) homePresses.value++
+    }
+
     private fun maybeStart() {
         if (onboarded.value && disclaimerOk.value && cameraGranted.value) controller.start(previewView)
+    }
+
+    // --- Home screen (launcher) role ---
+
+    private fun syncLauncher() {
+        launcherOffered.value = HomeLauncher.isOffered(this)
+        launcherIsHome.value = HomeLauncher.isDefaultHome(this)
+    }
+
+    /**
+     * Settings switch. On: Lyne becomes a home candidate and the platform is asked to make it the
+     * home (its own dialog where it has one, else its home-app page). Off: the alias is withdrawn and
+     * the phone's launcher gets the Home key back immediately.
+     */
+    private fun setLauncher(on: Boolean) {
+        if (!on) { HomeLauncher.returnToSystemLauncher(this); syncLauncher(); return }
+        if (!HomeLauncher.setOffered(this, true)) return
+        syncLauncher()
+        val request = HomeLauncher.roleRequestIntent(this)
+        if (request != null) homeRoleLauncher.launch(request) else HomeLauncher.openHomeAppSettings(this)
     }
 
     // --- Car Bluetooth reminder ---

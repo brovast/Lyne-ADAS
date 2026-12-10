@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.SatelliteAlt
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Straighten
@@ -84,6 +86,11 @@ fun SettingsScreen(
     onSetBackend: (BackendChoice) -> Unit = {},
     onOpenCalibration: () -> Unit = {},
     onOpenClips: () -> Unit = {},
+    /** Home-screen (launcher) role: offered as a home app, and holding it right now. */
+    launcherOffered: Boolean = false,
+    launcherIsHome: Boolean = false,
+    onSetLauncher: (Boolean) -> Unit = {},
+    onOpenHomeAppSettings: () -> Unit = {},
     /** Extra cards supplied by the host (e.g. the car Bluetooth reminder). */
     extraCards: @Composable () -> Unit = {},
 ) {
@@ -123,6 +130,30 @@ fun SettingsScreen(
                 ) {
                     DayNightMode.entries.forEach { m -> Chip(m.label(), state.dayNightMode == m) { onSetDayNight(m) } }
                 }
+            }
+
+            SectionLabel("主屏幕")
+            SurfaceCard {
+                SwitchRow(
+                    "把 Lyne 设为主屏幕",
+                    when {
+                        launcherIsHome -> "正在作为主屏幕：按 Home 键直接回到行车界面"
+                        launcherOffered -> "已开启，但还不是默认主屏幕：可在系统页面里选择 Lyne"
+                        else -> "开启后按系统提示设为默认主屏幕，从任何应用按 Home 都回到行车界面"
+                    },
+                    launcherOffered, Icons.Filled.Home,
+                ) { onSetLauncher(it) }
+                RowDivider()
+                ListRow(
+                    "系统主屏幕设置",
+                    if (launcherIsHome) "当前由 Lyne 担任；可在这里改回系统启动器" else "打开系统的主屏幕设置",
+                    Icons.Filled.Settings, onClick = onOpenHomeAppSettings,
+                ) { Chevron() }
+                Text(
+                    "关掉上面的开关会立即把主屏幕交还给系统启动器。车机或固定车载使用时建议保持开启，免得按 Home 回到空白桌面。",
+                    color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
+                    modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                )
             }
 
             SectionLabel("定位")
