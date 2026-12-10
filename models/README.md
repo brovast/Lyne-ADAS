@@ -20,6 +20,7 @@ if a model asset exists and loads on a usable backend it is used, otherwise the 
 | `lane_ufld_nano_int8.tflite` | lane @ smaller imgsz, INT8 - **optional, not bundled** | C (falls back to classical) |
 | `sign_mobilenetv3_int8.tflite` | MobileNetV3-Small classifier, INT8 | A / B (TSR off on C) |
 | `drivable_twinlite.tflite` | TwinLiteNet drivable-area segmentation, FP32, NHWC [1,360,640,3]→[1,360,640,2] | A / B (Tier C uses classical) |
+| `lane_twinlite.tflite` | **TwinLiteNet lane-line head**, FP32, NHWC `[1,224,384,3]`→`[1,224,384,2]` (ch 1 = lane) | all tiers with LDW (green guide) |
 | `object_labels.txt`, `sign_labels.txt` | label maps | always (bundled) |
 
 ## I/O contract (must match, or adjust the decoder)
@@ -46,6 +47,15 @@ So an INT8 export whose input quant is `scale≈1/255, zeroPoint≈-128` is hand
   layout automatically. Box channels are `cx,cy,w,h`, normalized `[0,1]` (input-pixel coords are
   auto-normalized if values exceed ~1.5). Class scores follow (post-sigmoid).
 - Decode + per-class NMS happen in `ObjectDetector`.
+
+### Lane markings for the green guide (`lane_twinlite.tflite`)
+- The same pretrained TwinLiteNet, but its **lane head** instead of the drivable-area head:
+  `python models/convert/convert_twinlite.py` keeps only the drivable head, this one exports the other.
+  Input `[1,224,384,3]` RGB [0,1]; output `[1,224,384,2]`, channel 1 = lane paint.
+- Decoded by `LaneSegDetector` into per-row left/right ego-lane boundaries (20-32 rows), which the HUD
+  draws as a ribbon hugging the real markings. It carries no metres or offset: warnings still come
+  from the drivable-area head, so lane-departure logic is unchanged.
+- Absent → the guide falls back to the classical painted lines, then to the parametric ego lane.
 
 ### Lane (UFLD / segmentation)
 - Input: `[1,288,512,3]` typical (any HxW works).

@@ -22,6 +22,8 @@ data class Perception(
     val frame: CameraFrame? = null,
     /** Painted lane lines from the classical detector (runs with every object frame when LDW is on). */
     val laneLines: LaneLines = LaneLines.NONE,
+    /** Lane markings from the segmentation head; display only, drives the green guide. */
+    val laneGuide: LaneLines = LaneLines.NONE,
     /** Square input edge (px) of the object model that produced [detections]; 0 = unknown. */
     val objectInputPx: Int = 0,
 )

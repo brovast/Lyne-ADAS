@@ -377,6 +377,7 @@ class FusionEngine(
             speedLimitKph = speedLimit,
             laneOffset = laneOffset,
             laneLines = p.laneLines,
+            laneGuide = p.laneGuide,
             laneSource = laneSource,
             fcw = fcw, vru = vru, ldw = ldwSev, headway = headway, overspeed = ovs,
             topSeverity = top, topType = topType, topMessage = topMsg,

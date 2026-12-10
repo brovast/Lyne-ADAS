@@ -21,9 +21,14 @@ class DetectorSet(
      * already is the small variant. Called on the inference thread.
      */
     val smallObjFactory: (() -> Detector<List<Detection>>?)? = null,
+    /** Lane-marking segmentation (TwinLiteNet's lane head); null when its weights are absent. */
+    val laneSeg: Detector<LaneLines>? = null,
 ) {
     val anyStub: Boolean get() = obj.isStub || lane.isStub || sign.isStub
-    fun close() { runCatching { obj.close() }; runCatching { lane.close() }; runCatching { sign.close() } }
+    fun close() {
+        runCatching { obj.close() }; runCatching { lane.close() }; runCatching { sign.close() }
+        runCatching { laneSeg?.close() }
+    }
 }
 
 /**
@@ -79,6 +84,16 @@ object DetectorProvider {
 
         val lines = if (profile.features.ldw) LaneLineDetector(config) else null
 
+        // The lane-marking head drives the HUD guide. Optional: without the asset the guide falls back to
+        // the painted lines and then to the parametric ego lane, so this never blocks startup.
+        val laneSeg = if (profile.features.ldw) {
+            tryBuild("lane-seg") {
+                if (ModelAssets.exists(context, config.laneSegModel))
+                    LaneSegDetector(context, config.laneSegModel, config, pref, threads)
+                else null
+            }
+        } else null
+
         // Last thermal step: the nano object model, if the tier normally runs the full one.
         val nanoPath = config.objectModelNano
         val smallFactory: (() -> Detector<List<Detection>>?)? =
@@ -86,10 +101,14 @@ object DetectorProvider {
                 { tryBuild("object-small") { ObjectDetector(context, nanoPath, config.objectLabels, config, pref, threads) } }
             } else null
 
-        Log.i(TAG, "detectors: obj=${obj.name}(stub=${obj.isStub}) lane=${lane.name}(stub=${lane.isStub}) sign=${sign.name}(stub=${sign.isStub}) lines=${lines != null}")
+        Log.i(
+            TAG,
+            "detectors: obj=${obj.name}(stub=${obj.isStub}) lane=${lane.name}(stub=${lane.isStub}) " +
+                "sign=${sign.name}(stub=${sign.isStub}) lines=${lines != null} laneSeg=${laneSeg?.name ?: "none"}",
+        )
         // Report the model's real input edge: a tier may run 640 while another runs 320.
         val objInputPx = (obj as? ObjectDetector)?.inputPx ?: if (profile.useNanoModels) NANO_INPUT_PX else FULL_INPUT_PX
-        return DetectorSet(obj, lane, sign, lines, objInputPx, smallFactory)
+        return DetectorSet(obj, lane, sign, lines, objInputPx, smallFactory, laneSeg)
     }
 
     private inline fun <T> tryBuild(which: String, block: () -> T?): T? = try {

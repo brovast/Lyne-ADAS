@@ -41,6 +41,14 @@ class InferenceScheduler(
     private val laneBusy = AtomicBoolean(false)
     private var laneBitmap: Bitmap? = null
     private var laneCanvas: Canvas? = null
+    // Lane-marking head: its own worker and bitmap so it can run faster than the drivable-area model
+    // without taking its slot (the guide wants ~8 Hz; the mask is happy at 2.5 Hz).
+    private val laneSegWorker = Executors.newSingleThreadExecutor { r -> Thread(r, "lyne-laneseg") }
+    private val laneSegBusy = AtomicBoolean(false)
+    private var laneSegBitmap: Bitmap? = null
+    private var laneSegCanvas: Canvas? = null
+    private var lastLaneSegMs = 0L
+    @Volatile private var lastLaneGuide: LaneLines = LaneLines.NONE
 
     private val inFlight = AtomicInteger(0)
     private val queueDepth = profile.inferenceQueueDepth.coerceAtLeast(1)
@@ -196,6 +204,26 @@ class InferenceScheduler(
                 }
             }
 
+            // Lane markings for the HUD guide: own cadence, own thread, never blocks object/lane/sign.
+            val laneSeg = detectors.laneSeg
+            if (!closed && laneSeg != null && nowMs - lastLaneSegMs >= LANE_SEG_INTERVAL_MS &&
+                laneSegBusy.compareAndSet(false, true)
+            ) {
+                lastLaneSegMs = nowMs
+                val priv = copyForLaneSeg(frame.bitmap)
+                val segFrame = CameraFrame(priv, frame.timestampNs, 0, frame.frameId)
+                try {
+                    laneSegWorker.execute {
+                        val s = System.nanoTime()
+                        try { lastLaneGuide = laneSeg.detect(segFrame) }
+                        catch (t: Throwable) { Log.e(TAG, "lane seg failed", t) }
+                        finally { perf.stage("laneSeg", System.nanoTime() - s); laneSegBusy.set(false) }
+                    }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    laneSegBusy.set(false)
+                }
+            }
+
             var ranSign = false
             val signCad = profile.signCadence
             if (plan.signEnabled && signCad > 0 && n % signCad == 0L) {
@@ -220,6 +248,7 @@ class InferenceScheduler(
                     meanLuma = (detectors.obj as? ObjectDetector)?.lastMeanLuma ?: Float.NaN,
                     frame = frame,
                     laneLines = lastLines,
+                    laneGuide = lastLaneGuide,
                     objectInputPx = objInputPx,
                 )
             )
@@ -245,21 +274,39 @@ class InferenceScheduler(
         return bmp
     }
 
+    /** Second private bitmap for the lane-marking head (it runs concurrently with the mask model). */
+    private fun copyForLaneSeg(src: Bitmap): Bitmap {
+        var bmp = laneSegBitmap
+        if (bmp == null || bmp.width != src.width || bmp.height != src.height) {
+            bmp?.recycle()
+            bmp = Bitmap.createBitmap(src.width, src.height, src.config ?: Bitmap.Config.ARGB_8888)
+            laneSegBitmap = bmp
+            laneSegCanvas = Canvas(bmp)
+        }
+        laneSegCanvas!!.drawBitmap(src, 0f, 0f, null)
+        return bmp
+    }
+
     fun close() {
         closed = true
         worker.shutdown()
         laneWorker.shutdown()
+        laneSegWorker.shutdown()
         // Wait for in-flight tasks so we don't recycle interpreters while a detect() is running.
         runCatching { worker.awaitTermination(1, java.util.concurrent.TimeUnit.SECONDS) }
         runCatching { laneWorker.awaitTermination(1, java.util.concurrent.TimeUnit.SECONDS) }
+        runCatching { laneSegWorker.awaitTermination(1, java.util.concurrent.TimeUnit.SECONDS) }
         detectors.close()
         runCatching { smallObj?.close() }; smallObj = null
         laneBitmap?.recycle(); laneBitmap = null; laneCanvas = null
+        laneSegBitmap?.recycle(); laneSegBitmap = null; laneSegCanvas = null
     }
 
     companion object {
         private const val TAG = "InferenceScheduler"
         private const val POLICY_PERIOD_MS = 250L
+        /** Lane-marking cadence: fast enough for the guide to read as live, cheap enough on the lane thread. */
+        private const val LANE_SEG_INTERVAL_MS = 120L
 
     }
 }

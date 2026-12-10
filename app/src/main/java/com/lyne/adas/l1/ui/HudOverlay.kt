@@ -61,6 +61,7 @@ fun HudOverlay(
     val boxes = remember { BoxAnimator() }
     val corridorSmoother = remember { CorridorSmoother() }
     val laneSmoother = remember { LaneLineSmoother() }
+    val guideSmoother = remember { LaneLineSmoother() }
     val topFilter = remember { TopYFilter() }
     // [mask identity, filtered top, Corridor?]: the shape only has to be rebuilt when one of those moves.
 
@@ -84,6 +85,8 @@ fun HudOverlay(
         // instead of on whatever band the segmenter happened to call road.
         laneSmoother.tauMs = laneSmoothing.laneTauMs
         val lines = if (result != null) laneSmoother.update(result.laneLines, now) else null
+        guideSmoother.tauMs = guideSmoothing.guideTauMs
+        val segLines = if (result != null) guideSmoother.update(result.laneGuide, now) else null
 
         corridorSmoother.tauMs = guideSmoothing.guideTauMs
         topFilter.tauMs = if (guideSmoothing.guideTauMs <= 0f) 0f else guideSmoothing.guideTauMs * 2f
@@ -93,7 +96,11 @@ fun HudOverlay(
             val top = buildTop(result, leadBottom, topFilter, now)
             // Measured lane when the painted lines are tracked, otherwise the parametric ego lane: the
             // drivable-area mask is not a guide (it merges lanes, verges and exit ramps, and wanders).
-            corridorSmoother.update(guideFromLines(lines, top) ?: egoLaneGuide(result, top, guideHalfLane), now)
+            // Priority: measured lane markings -> painted-line tracks -> the parametric ego lane.
+            val target = guideFromLines(segLines, top)
+                ?: guideFromLines(lines, top)
+                ?: egoLaneGuide(result, top, guideHalfLane)
+            corridorSmoother.update(target, now)
         }
         if (result != null) {
             if (corridor != null) drawCorridor(corridor, result, map, palette, corridorSmoother.alpha)
@@ -146,7 +153,7 @@ private fun guideFromLines(lines: LaneLines?, top: Float): Corridor? {
         if (l.isNaN() || r.isNaN() || r - l < 0.004f) continue
         rows.add(lines.rows[i]); left.add(l); right.add(r)
     }
-    if (rows.size < 2) return null
+    if (rows.size < 3) return null
     return Corridor.fromEdges(rows.toFloatArray(), left.toFloatArray(), right.toFloatArray(), top)
 }
 
@@ -166,8 +173,10 @@ private fun egoLaneGuide(r: FusionResult, top: Float, halfAtBottom: Float): Corr
     if (top >= bottom - GUIDE_MIN_SPAN) return null
     // Half-lane width per unit of (y - horizon), pinned to a realistic lane at the bottom row.
     val k = halfAtBottom.coerceIn(0.05f, 0.6f) / (bottom - hz.coerceIn(0.05f, bottom - GUIDE_MIN_SPAN))
-    // Half-lane units, positive = the car sits right of the lane centre, so the lane shifts left.
-    val offset = (r.laneOffset ?: 0f).coerceIn(-1.5f, 1.5f)
+    // Half-lane units, positive = the car sits right of the lane centre, so the lane shifts left. Only a
+    // lane centre measured from painted lines is trusted here: the drivable-area mask merges the shoulder
+    // and the exit lane, and its offset dragged the whole guide off to one side.
+    val offset = if (r.laneSource == LaneSource.LINES) (r.laneOffset ?: 0f).coerceIn(-1.2f, 1.2f) else 0f
     val rows = FloatArray(Corridor.N)
     val left = FloatArray(Corridor.N)
     val right = FloatArray(Corridor.N)

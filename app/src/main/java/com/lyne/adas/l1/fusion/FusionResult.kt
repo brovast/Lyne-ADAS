@@ -63,6 +63,8 @@ data class FusionResult(
     /** Painted lane lines (drawn as thin lines when confident). */
     val laneLines: LaneLines = LaneLines.NONE,
     val laneSource: LaneSource = LaneSource.NONE,
+    /** Lane-marking segmentation for the green guide (display only; no metric or warning use). */
+    val laneGuide: LaneLines = LaneLines.NONE,
 ) {
     companion object {
         fun empty(frameId: Long, lane: LaneResult) = FusionResult(

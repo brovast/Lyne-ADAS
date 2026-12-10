@@ -27,6 +27,12 @@ data class AdasConfig(
     val laneModelNano: String = "models/lane_ufld_nano_int8.tflite",
     /** Drivable-area segmentation model (TwinLiteNet). Used for the green carpet + LDW on Tier A/B. */
     val drivableSegModel: String = "models/drivable_twinlite.tflite",
+    /**
+     * TwinLiteNet's lane-line head, exported separately (the drivable-area model above keeps only its own
+     * head). Feeds the green guide; absent = the guide falls back to painted lines, then to the parametric
+     * ego lane.
+     */
+    val laneSegModel: String = "models/lane_twinlite.tflite",
     val signModel: String = "models/sign_mobilenetv3_int8.tflite",
     val objectLabels: String = "models/object_labels.txt",
     val signLabels: String = "models/sign_labels.txt",
