@@ -27,6 +27,13 @@ class LaneLines(
     val widthM: Float,
     /** Far-minus-near lane-centre shift (normalized x), same meaning as the drivable-area curvature proxy. */
     val curvature: Float,
+    /**
+     * True when that side was filled in from the other side and the remembered lane width because it is
+     * not currently measured. It is for drawing only: [offset], [confidence] and the side confidences are
+     * computed from real measurements, so a synthesized side can never raise an alert.
+     */
+    val leftSynthetic: Boolean = false,
+    val rightSynthetic: Boolean = false,
 ) {
     val hasLeft: Boolean get() = !leftM.isNaN()
     val hasRight: Boolean get() = !rightM.isNaN()

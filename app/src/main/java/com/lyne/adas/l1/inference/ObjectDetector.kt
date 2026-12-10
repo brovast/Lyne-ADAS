@@ -3,6 +3,7 @@ package com.lyne.adas.l1.inference
 import android.content.Context
 import com.lyne.adas.l1.config.AdasConfig
 import com.lyne.adas.l1.config.BackendPreference
+import com.lyne.adas.l1.config.ObjectProfile
 import com.lyne.adas.l1.logging.Log
 import org.tensorflow.lite.DataType
 import java.nio.ByteBuffer
@@ -19,9 +20,10 @@ class ObjectDetector(
     private val config: AdasConfig,
     pref: BackendPreference,
     threads: Int,
+    private val profile: ObjectProfile = ObjectProfile(),
 ) : Detector<List<Detection>> {
 
-    override val name = "yolov8n"
+    override val name = "yolo:" + modelPath.substringAfterLast('/')
     override val isStub = false
 
     private val engine = LiteRtEngine.create(ModelAssets.loadModel(context, modelPath), pref, threads)
@@ -32,6 +34,20 @@ class ObjectDetector(
     private val labels: List<String> = ModelAssets.loadLabels(context, labelsPath)
     /** Label index -> class, resolved once (exact labels, see [LabelMap]). */
     private val classTable: Array<ObjectClass> = LabelMap.tableFor(labels)
+
+    /**
+     * Per-class confidence floors resolved once by model label. The classes whose false positives cost
+     * the most (pedestrians, two-wheelers) get a lower floor than vehicles, so recall on the rare road
+     * users is not bought with vehicle false positives. Unlisted labels fall back to the profile floor.
+     */
+    private val labelFloor: FloatArray = FloatArray(labels.size) { i ->
+        profile.classThresholds[LabelMap.normalize(labels[i])] ?: profile.confFloor
+    }
+    /** The dev-screen sensitivity slider scales the floors; exactly 1.0 at its default. */
+    private val floorScale = config.objectScoreThreshold / AdasConfig.DEFAULT.objectScoreThreshold
+
+    /** Input edge of this model in px (used upstream for the box-size range cue). */
+    val inputPx: Int get() = pre.inputWidth
     private val shape = engine.outputShapes[0]            // [1, C, N] or [1, N, C]
     private val channelsFirst = shape[1] <= shape[2]
     private val numChannels = if (channelsFirst) shape[1] else shape[2]
@@ -45,12 +61,17 @@ class ObjectDetector(
     }
 
     override fun detect(frame: CameraFrame): List<Detection> {
-        pre.fill(frame.bitmap, engine.inputBuffer)
+        // Letterboxed tiers must preprocess the same way the model was trained (aspect preserved);
+        // the decoder below undoes the padding so the rest of the pipeline still sees normalized
+        // coordinates of the camera frame.
+        if (profile.letterbox) pre.fillLetterbox(frame.bitmap, engine.inputBuffer)
+        else pre.fill(frame.bitmap, engine.inputBuffer)
         engine.run()
         dequantizeOutput(engine.outputBuffers[0], engine.outputDataTypes[0], engine.outputScales[0], engine.outputZeroPoints[0])
 
         val dets = ArrayList<Detection>(16)
-        val thr = config.objectScoreThreshold * 0.65f // tracker keeps tracks alive on weaker hits
+        val lb = pre.letterbox
+        val target = pre.inputWidth
         for (n in 0 until numBoxes) {
             var best = -1
             var bestScore = 0f
@@ -58,18 +79,24 @@ class ObjectDetector(
                 val s = at(4 + c, n)
                 if (s > bestScore) { bestScore = s; best = c }
             }
-            if (bestScore < thr || best < 0) continue
+            if (best < 0) continue
+            val floor = (if (best < labelFloor.size) labelFloor[best] else profile.confFloor) * floorScale
+            if (bestScore < floor) continue
             var xc = at(0, n); var yc = at(1, n); var w = at(2, n); var h = at(3, n)
             // Normalize if the export emits input-pixel coordinates.
             if (xc > 1.5f || w > 1.5f) {
                 val iw = engine.inputShape[2].toFloat(); val ih = engine.inputShape[1].toFloat()
                 xc /= iw; w /= iw; yc /= ih; h /= ih
             }
+            var x1 = xc - w / 2f; var y1 = yc - h / 2f
+            var x2 = xc + w / 2f; var y2 = yc + h / 2f
+            if (lb != null) {
+                x1 = Letterbox.unprojectX(x1, lb, target); x2 = Letterbox.unprojectX(x2, lb, target)
+                y1 = Letterbox.unprojectY(y1, lb, target); y2 = Letterbox.unprojectY(y2, lb, target)
+            }
             val box = BBox(
-                (xc - w / 2f).coerceIn(0f, 1f),
-                (yc - h / 2f).coerceIn(0f, 1f),
-                (xc + w / 2f).coerceIn(0f, 1f),
-                (yc + h / 2f).coerceIn(0f, 1f),
+                x1.coerceIn(0f, 1f), y1.coerceIn(0f, 1f),
+                x2.coerceIn(0f, 1f), y2.coerceIn(0f, 1f),
             )
             if (box.area <= 0f) continue
             dets.add(Detection(mapClass(best), bestScore, box))

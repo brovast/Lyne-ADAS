@@ -60,6 +60,7 @@ import com.lyne.adas.l1.config.DayNightMode
 import com.lyne.adas.l1.config.BackendChoice
 import com.lyne.adas.l1.config.ConstellationPref
 import com.lyne.adas.l1.config.DeviceTier
+import com.lyne.adas.l1.config.LaneGrid
 import com.lyne.adas.l1.config.LocationSource
 import com.lyne.adas.l1.config.SafetyDisclaimer
 import com.lyne.adas.l1.config.SensitivityPreset
@@ -163,9 +164,39 @@ fun SettingsScreen(
                         }
                     }
                 }
+                RowDivider()
+                ListRow("车道线精细度", config.laneGrid.blurb, Icons.Filled.Straighten)
+                FlowRow(
+                    Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LaneGrid.entries.forEach { g ->
+                        Chip(g.label, config.laneGrid == g) { onApplyConfig(config.copy(laneGrid = g)) }
+                    }
+                }
+                RowDivider()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    SliderRow("锁线保持（ms）", config.laneHoldMs.toFloat(), 150f, 500f, format = "%.0f") {
+                        onApplyConfig(config.copy(laneHoldMs = it.toInt()))
+                    }
+                    Text(
+                        "车道线被前车、阴影或虚线空隙打断时，在这个时长内沿用上一次的位置，而不是立刻消失。",
+                        color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
+                    )
+                }
+                RowDivider()
+                SwitchRow(
+                    "缺失侧补全",
+                    "只测到一侧时，按记忆车道宽补画另一侧；补出来的线是虚化的，也不参与车道偏离判定",
+                    config.laneSynthesizeMissing, Icons.Filled.Tune,
+                ) { onApplyConfig(config.copy(laneSynthesizeMissing = it)) }
                 Text(
-                    "平滑只作用于画面：车道偏离与碰撞预警始终用检测器的原始测量，不会被滞后。" +
-                        "S 档不限速时画面跳动最明显，把这四项调稳即可；想看真实抖动就选“关”。",
+                    "以上车道线选项对所有设备档位生效。平滑只作用于画面：车道偏离与碰撞预警始终用检测器的原始测量，不会被滞后。",
+                    color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
+                    modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                )
+                Text(
+                    "S 档不限速时画面跳动最明显，把上面几项调稳即可；想看真实抖动就把平滑选“关”。",
                     color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
                     modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
                 )

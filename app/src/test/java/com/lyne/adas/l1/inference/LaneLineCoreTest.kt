@@ -1,6 +1,7 @@
 package com.lyne.adas.l1.inference
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Random
@@ -144,6 +145,48 @@ class LaneLineCoreTest {
         assertTrue("end offset ${offsets.last()}", offsets.last() < -0.5f)
         // Monotone trend (allowing tiny jitter).
         for (k in 1 until offsets.size) assertTrue("non-monotone at $k: ${offsets[k - 1]} -> ${offsets[k]}", offsets[k] <= offsets[k - 1] + 0.03f)
+    }
+
+    @Test
+    fun missingSideIsSynthesizedForDisplayOnly() {
+        // Learn the lane width from both sides, then keep only the left marking.
+        val withSynth = LaneLineCore(synthesize = true).apply { setGeometry(hz, 1f, 0.75f, 1.25f) }
+        val plain = core()
+        run(withSynth, listOf(Paint(-1.75f), Paint(1.75f)), 12)
+        run(plain, listOf(Paint(-1.75f), Paint(1.75f)), 12)
+        val a = run(withSynth, listOf(Paint(-1.75f)), 10)
+        val b = run(plain, listOf(Paint(-1.75f)), 10)
+
+        // Drawn: the unmeasured side is filled in and flagged as inferred, never as measured.
+        assertTrue("right side should be drawn", a.rightX.none { it.isNaN() })
+        assertTrue(a.rightSynthetic && !a.leftSynthetic)
+        assertFalse("an inferred side is not a measurement", a.hasRight)
+        assertTrue(b.rightX.all { it.isNaN() })
+
+        // Warning inputs must be byte-identical to the plain detector on the same frames.
+        assertEquals(b.offset, a.offset, 1e-5f)
+        assertEquals(b.confidence, a.confidence, 1e-5f)
+        assertEquals(b.rightConf, a.rightConf, 1e-5f)
+    }
+
+    @Test
+    fun holdKeepsALineThroughBriefDropouts() {
+        val dt = 60f
+        fun hold(ms: Float) = LaneLineCore(holdMs = ms).apply { setGeometry(hz, 1f, 0.75f, 1.25f) }
+        val rnd = Random(3)
+
+        // 4 blank frames = 240 ms: past the old 200 ms window, inside a 300 ms hold.
+        val long = hold(300f)
+        for (i in 0 until 10) long.detect(frame(listOf(Paint(-1.75f), Paint(1.75f)), rnd, phase = i * 0.7f), w, h, dt)
+        var r = long.detect(frame(emptyList(), rnd), w, h, dt)
+        repeat(3) { r = long.detect(frame(emptyList(), rnd), w, h, dt) }
+        assertTrue("line should still be held", !r.leftX[0].isNaN())
+
+        // The short window drops it, so the knob really is the hold time and not a constant.
+        val short = hold(150f)
+        for (i in 0 until 10) short.detect(frame(listOf(Paint(-1.75f), Paint(1.75f)), rnd, phase = i * 0.7f), w, h, dt)
+        repeat(3) { r = short.detect(frame(emptyList(), rnd), w, h, dt) }
+        assertTrue("expected the short hold to drop the line", r.leftX.all { it.isNaN() })
     }
 
     @Test

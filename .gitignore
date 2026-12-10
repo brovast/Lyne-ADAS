@@ -33,4 +33,7 @@ keystore.properties
 
 # training pipeline workspace (datasets, runs, exported models)
 models/train/work/
+models/export-work/
+# Reference checkout used for comparison only; never part of this build.
+/Zyra-ADAS/
 __pycache__/

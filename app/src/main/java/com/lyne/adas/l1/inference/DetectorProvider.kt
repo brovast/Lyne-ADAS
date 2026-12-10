@@ -3,6 +3,7 @@ package com.lyne.adas.l1.inference
 import android.content.Context
 import com.lyne.adas.l1.config.AdasConfig
 import com.lyne.adas.l1.config.BackendPreference
+import com.lyne.adas.l1.config.ObjectModelChoice
 import com.lyne.adas.l1.config.TierProfile
 import com.lyne.adas.l1.logging.Log
 
@@ -36,14 +37,23 @@ object DetectorProvider {
     const val NANO_INPUT_PX = 256
 
     fun build(context: Context, config: AdasConfig, profile: TierProfile): DetectorSet {
-        val objPath = if (profile.useNanoModels) config.objectModelNano else config.objectModel
+        val spec = profile.objectProfile
+        // The tier decides which model it runs; the asset paths stay in AdasConfig.
+        val objPath = when (spec.modelChoice) {
+            ObjectModelChoice.HIGH_RES_COCO -> config.objectModelHighRes
+            ObjectModelChoice.TIER_DEFAULT -> if (profile.useNanoModels) config.objectModelNano else config.objectModel
+        }
+        val objLabels = when (spec.modelChoice) {
+            ObjectModelChoice.HIGH_RES_COCO -> config.objectLabelsCoco
+            ObjectModelChoice.TIER_DEFAULT -> config.objectLabels
+        }
         val lanePath = if (profile.useNanoModels) config.laneModelNano else config.laneModel
         val pref = profile.backendPreference
         val threads = profile.inferenceThreads
 
         val obj: Detector<List<Detection>> = tryBuild("object") {
             if (ModelAssets.exists(context, objPath))
-                ObjectDetector(context, objPath, config.objectLabels, config, pref, threads)
+                ObjectDetector(context, objPath, objLabels, config, pref, threads, spec)
             else null
         } ?: StubObjectDetector(config)
 
@@ -67,7 +77,7 @@ object DetectorProvider {
             else null
         } ?: StubSignDetector(config)
 
-        val lines = if (profile.features.ldw) LaneLineDetector() else null
+        val lines = if (profile.features.ldw) LaneLineDetector(config) else null
 
         // Last thermal step: the nano object model, if the tier normally runs the full one.
         val nanoPath = config.objectModelNano
@@ -77,7 +87,9 @@ object DetectorProvider {
             } else null
 
         Log.i(TAG, "detectors: obj=${obj.name}(stub=${obj.isStub}) lane=${lane.name}(stub=${lane.isStub}) sign=${sign.name}(stub=${sign.isStub}) lines=${lines != null}")
-        return DetectorSet(obj, lane, sign, lines, if (profile.useNanoModels) NANO_INPUT_PX else FULL_INPUT_PX, smallFactory)
+        // Report the model's real input edge: a tier may run 640 while another runs 320.
+        val objInputPx = (obj as? ObjectDetector)?.inputPx ?: if (profile.useNanoModels) NANO_INPUT_PX else FULL_INPUT_PX
+        return DetectorSet(obj, lane, sign, lines, objInputPx, smallFactory)
     }
 
     private inline fun <T> tryBuild(which: String, block: () -> T?): T? = try {

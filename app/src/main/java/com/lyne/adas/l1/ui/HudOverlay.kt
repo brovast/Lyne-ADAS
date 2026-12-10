@@ -187,8 +187,12 @@ private fun DrawScope.drawLaneLines(lines: LaneLines, result: FusionResult, map:
     if (vis < 0.02f) return
     val sev = if (result.laneSource == LaneSource.LINES) result.ldw else Severity.NONE
     val color = when (sev) { Severity.CRITICAL -> p.critical; Severity.CAUTION -> p.caution; else -> Color.White }
-    for (xs in arrayOf(lines.leftX, lines.rightX)) {
+    val sides = arrayOf(lines.leftX to lines.leftSynthetic, lines.rightX to lines.rightSynthetic)
+    for ((xs, synthetic) in sides) {
         xs ?: continue
+        // A side inferred from the other edge and the remembered width is a guess: keep it faint so the
+        // driver never reads it as a measured marking.
+        val sideVis = if (synthetic) vis * 0.45f else vis
         val path = Path(); var started = false; var top = Float.MAX_VALUE; var bot = 0f
         for (i in lines.rows.indices) {
             val x = xs.getOrNull(i) ?: continue
@@ -198,7 +202,7 @@ private fun DrawScope.drawLaneLines(lines: LaneLines, result: FusionResult, map:
             top = minOf(top, py); bot = maxOf(bot, py)
         }
         if (!started || bot - top < 4f) continue
-        val brush = Brush.verticalGradient(0f to color.copy(alpha = 0f), 1f to color.copy(alpha = (if (sev == Severity.NONE) 0.7f else 0.95f) * vis), startY = top, endY = bot)
+        val brush = Brush.verticalGradient(0f to color.copy(alpha = 0f), 1f to color.copy(alpha = (if (sev == Severity.NONE) 0.7f else 0.95f) * sideVis), startY = top, endY = bot)
         drawPath(path, brush, style = Stroke((if (sev == Severity.NONE) 2.5f else 4f) * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }

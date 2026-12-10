@@ -10,6 +10,14 @@ data class AdasConfig(
     val objectModel: String = "models/object_yolov8n_int8.tflite",
     val objectModelNano: String = "models/object_yolov8n_nano_int8.tflite",
     /**
+     * S-tier object model: YOLOv8s COCO at 640, letterboxed (see [com.lyne.adas.l1.config.ObjectProfile]).
+     * COCO-80 classes; [objectLabelsCoco] is its label order. Bundled because the beast tier is the one
+     * that can afford a real backbone.
+     */
+    val objectModelHighRes: String = "models/object_yolov8s_coco_fp16.tflite",
+    /** Labels of [objectModelHighRes], in model output order (COCO-80). */
+    val objectLabelsCoco: String = "models/object_labels_coco.txt",
+    /**
      * Optional UFLD-style lane model. **Not bundled** in the APK: when the asset is absent,
      * [com.lyne.adas.l1.inference.DetectorProvider] falls back to the classical lane path
      * ([com.lyne.adas.l1.inference.LaneLineDetector] + the drivable-area mask), which is what ships.
@@ -77,6 +85,17 @@ data class AdasConfig(
     val emitRovixSidecar: Boolean = true,
     val dashcamEnabled: Boolean = false, // feature-flagged OFF by default
     val dashcamSeconds: Int = 12,
+
+    // --- Painted lane lines (classical detector; every tier) ---
+    /** Analysis grid of the line detector: finer keeps far and dashed markings, coarser saves CPU. */
+    val laneGrid: LaneGrid = LaneGrid.FINE,
+    /** How long a tracked line survives without a fresh measurement, in ms (bridges glare and dashes). */
+    val laneHoldMs: Int = 300,
+    /**
+     * Draw the side that is not currently measured from the remembered lane width. Display only: the
+     * offset and confidence that drive lane-departure warnings still come from real measurements.
+     */
+    val laneSynthesizeMissing: Boolean = true,
 
     // --- HUD display smoothing (display-only; the fusion stage always sees the raw measurements) ---
     /** Time constant for the painted lane lines, in ms (never a per-frame alpha: see [SmoothingPreset]). */

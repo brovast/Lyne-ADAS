@@ -30,7 +30,16 @@ import kotlin.math.roundToInt
 class LaneLineCore(
     private val gw: Int = 160,
     private val gh: Int = 40,
+    /** How long a tracked side survives without a fresh measurement (ms). Longer bridges glare and
+     * dashes across the gap; the history default is the tier-independent 200 ms. */
+    holdMs: Float = 200f,
+    /** Fill the side that is not measured from the remembered lane width. Display only: [LaneLines.offset]
+     * and the side confidences keep coming from real measurements, so warnings are untouched. */
+    private val synthesize: Boolean = false,
 ) {
+    private val dropMs = holdMs.coerceIn(80f, 900f)
+    /** A measurement arriving after a longer gap is a fresh lock: it snaps instead of easing in. */
+    private val staleMs = dropMs * STALE_SHARE
     /** Normalized horizon row at the image centre (from the camera geometry). */
     @Volatile var horizonY: Float = DEFAULT_HORIZON
         private set
@@ -300,7 +309,7 @@ class LaneLineCore(
         for (side in 0..1) {
             var q = 0f
             if (measOk[side]) {
-                val stale = !trValid[side] || missMs[side] > STALE_MS
+                val stale = !trValid[side] || missMs[side] > staleMs
                 if (stale) {
                     trXb[side] = measXb[side]; trS[side] = measS[side]; trValid[side] = true
                     missMs[side] = 0f; hits[side] = 1; q = measQ[side]
@@ -315,7 +324,7 @@ class LaneLineCore(
             } else {
                 missMs[side] += dtMs
             }
-            if (missMs[side] > DROP_MS) { trValid[side] = false; hits[side] = 0 }
+            if (missMs[side] > dropMs) { trValid[side] = false; hits[side] = 0 }
             if (hits[side] < MIN_HITS) q = 0f
             sideConf[side] += alphaOf(CONF_TAU_MS) * (q - sideConf[side])
         }
@@ -329,7 +338,7 @@ class LaneLineCore(
     private fun decayAll() {
         for (side in 0..1) {
             missMs[side] += dtMs
-            if (missMs[side] > DROP_MS) { trValid[side] = false; hits[side] = 0 }
+            if (missMs[side] > dropMs) { trValid[side] = false; hits[side] = 0 }
             sideConf[side] += alphaOf(CONF_TAU_MS) * (0f - sideConf[side])
         }
     }
@@ -348,6 +357,25 @@ class LaneLineCore(
             lx[i] = if (trValid[0]) xAt(trXb[0], trS[0], y) else Float.NaN
             rx[i] = if (trValid[1]) xAt(trXb[1], trS[1], y) else Float.NaN
         }
+        // One-sided: draw the missing boundary from the other side and the remembered lane width. The
+        // perspective scale of a row is metreSlope * (y - horizon), the same factor lat() divides by, so
+        // the synthesized edge converges with the real one at the distance it should.
+        var synthL = false; var synthR = false
+        if (synthesize && !widthMem.isNaN()) {
+            if (trValid[0] && !trValid[1]) {
+                for (i in 0 until OUT_ROWS) {
+                    val dx = widthMem * metreSlope * (rows[i] - hz)
+                    if (dx > 0f) rx[i] = lx[i] + dx
+                }
+                synthR = true
+            } else if (trValid[1] && !trValid[0]) {
+                for (i in 0 until OUT_ROWS) {
+                    val dx = widthMem * metreSlope * (rows[i] - hz)
+                    if (dx > 0f) lx[i] = rx[i] - dx
+                }
+                synthL = true
+            }
+        }
         val lm = if (trValid[0]) lat(trXb[0], hz) else Float.NaN
         val rm = if (trValid[1]) lat(trXb[1], hz) else Float.NaN
         val both = trValid[0] && trValid[1]
@@ -364,7 +392,7 @@ class LaneLineCore(
             ((lx[0] + rx[0]) - (lx[OUT_ROWS - 1] + rx[OUT_ROWS - 1])) * 0.5f
         } else 0f
         return LaneLines(rows, lx, rx, if (trValid[0]) sideConf[0] else 0f, if (trValid[1]) sideConf[1] else 0f,
-            conf.coerceIn(0f, 1f), offset, lm, rm, widthMem, curvature)
+            conf.coerceIn(0f, 1f), offset, lm, rm, widthMem, curvature, synthL, synthR)
     }
 
     private fun slopeOf(si: Int): Float = -S_MAX + si * (2f * S_MAX / (NS - 1))
@@ -415,8 +443,8 @@ class LaneLineCore(
         const val DEFAULT_DT_MS = 33f
         private const val TRACK_TAU_MS = 48f
         private const val CONF_TAU_MS = 115f
-        private const val STALE_MS = 133f
-        private const val DROP_MS = 200f
+        /** A measurement this long after the last one is a fresh lock (66% of the hold window). */
+        private const val STALE_SHARE = 0.66f
         private const val MIN_HITS = 4
         private const val OUT_ROWS = 12
     }

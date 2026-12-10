@@ -15,6 +15,7 @@ if a model asset exists and loads on a usable backend it is used, otherwise the 
 |---|---|---|
 | `object_yolov8n_int8.tflite` | YOLOv8n, INT8 | A / B |
 | `object_yolov8n_nano_int8.tflite` | YOLOv8n @ smaller imgsz, INT8 | C |
+| `object_yolov8s_coco_fp16.tflite` | **YOLOv8s COCO @640, FP16, letterboxed** | S (狂暴) |
 | `lane_ufld_int8.tflite` | UFLD / ultralight lane seg, INT8 - **optional, not bundled** | A / B (falls back to classical) |
 | `lane_ufld_nano_int8.tflite` | lane @ smaller imgsz, INT8 - **optional, not bundled** | C (falls back to classical) |
 | `sign_mobilenetv3_int8.tflite` | MobileNetV3-Small classifier, INT8 | A / B (TSR off on C) |
@@ -31,8 +32,16 @@ All models: **NHWC**, single input `[1, H, W, 3]`, **RGB**, pixels normalized to
 
 So an INT8 export whose input quant is `scale≈1/255, zeroPoint≈-128` is handled correctly.
 
-### Object detector (YOLOv8n)
+### Object detector
 - Input: `[1,320,320,3]` (Tier A/B) or `[1,256,256,3]` (nano / Tier C).
+- **Tier S** runs `object_yolov8s_coco_fp16.tflite`: `[1,640,640,3]`, **letterboxed** (aspect preserved,
+  grey 114 pads) rather than stretched, decoded back through `Letterbox`. Its per-class confidence
+  floors live in `TierProfile.TIER_S.objectProfile`; labels are `object_labels_coco.txt` (COCO-80).
+  Output is `[1,84,8400]` with `cx,cy,w,h` in **input pixels** (the decoder divides by the input shape,
+  as it already did for the bundled models). Reproduce with
+  `python models/convert/export_yolov8s_fp16.py --weights yolov8s.pt --out app/src/main/assets/models/object_yolov8s_coco_fp16.tflite`
+  — Ultralytics >= 8.4 refuses `export(format='tflite')` off Linux/macOS, so that script goes
+  ONNX -> onnx2tf -> TFLite with fp16 weights instead, and prints the real-image detections as a check.
 - Output: `[1, 4+numClasses, numBoxes]` **or** `[1, numBoxes, 4+numClasses]` - the decoder detects
   layout automatically. Box channels are `cx,cy,w,h`, normalized `[0,1]` (input-pixel coords are
   auto-normalized if values exceed ~1.5). Class scores follow (post-sigmoid).

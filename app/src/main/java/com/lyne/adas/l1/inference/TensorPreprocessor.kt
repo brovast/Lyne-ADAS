@@ -37,12 +37,39 @@ class TensorPreprocessor(
     /** Mean luminance (0..1) of the last filled image, from a sparse ~32x32 grid (cheap). */
     var meanLuma: Float = Float.NaN; private set
 
-    fun fill(src: Bitmap, dst: ByteBuffer) = fillRegion(src, 0, 0, src.width, src.height, dst)
+    /** Letterbox geometry of the last [fillLetterbox]; null when the last fill stretched the frame. */
+    var letterbox: Letterbox.Meta? = null
+        private set
+
+    fun fill(src: Bitmap, dst: ByteBuffer) {
+        letterbox = null
+        fillRegion(src, 0, 0, src.width, src.height, dst)
+    }
 
     /** Like [fill] but only the given pixel sub-rectangle of [src] is scaled into the input tensor. */
     fun fillRegion(src: Bitmap, left: Int, top: Int, right: Int, bottom: Int, dst: ByteBuffer) {
         srcRect.set(left, top, right, bottom)
+        dstRect.set(0, 0, w, h)
         canvas.drawBitmap(src, srcRect, dstRect, paint)
+        writeTensor(dst)
+    }
+
+    /**
+     * Scale [src] into the square input preserving its aspect ratio, padding the short side with the
+     * grey 114 YOLO trains with. [letterbox] then carries the geometry for the decoder to undo.
+     */
+    fun fillLetterbox(src: Bitmap, dst: ByteBuffer) {
+        val meta = Letterbox.compute(src.width, src.height, w)
+        letterbox = meta
+        val r = Letterbox.drawRect(meta)
+        canvas.drawColor(LETTERBOX_PAD)
+        srcRect.set(0, 0, src.width, src.height)
+        dstRect.set(r[0], r[1], r[2], r[3])
+        canvas.drawBitmap(src, srcRect, dstRect, paint)
+        writeTensor(dst)
+    }
+
+    private fun writeTensor(dst: ByteBuffer) {
         scaled.getPixels(pixels, 0, w, 0, 0, w, h)
         meanLuma = Luma.sparseMean(pixels, w, h)
         dst.rewind()
@@ -78,6 +105,11 @@ class TensorPreprocessor(
     }
     private val floatOut = if (dataType == DataType.FLOAT32) FloatArray(w * h * 3) else null
     private val byteOut = if (dataType == DataType.FLOAT32) null else ByteArray(w * h * 3)
+
+    private companion object {
+        /** Ultralytics letterbox pad colour (114,114,114), matching the training pipeline. */
+        const val LETTERBOX_PAD = 0xFF727272.toInt()
+    }
 
     private fun quantize(norm: Float, s: Float): Byte {
         val q = Math.round(norm / s) + zeroPoint

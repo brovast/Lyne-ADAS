@@ -91,6 +91,11 @@ class SettingsStore(context: Context) {
                 SmoothingPreset.valueOf(prefs.getString(K_GUIDE_SMOOTH, d.guideSmoothing.name)!!)
             }.getOrDefault(d.guideSmoothing),
             laneLineEveryNth = prefs.getInt(K_LANE_EVERY, d.laneLineEveryNth).coerceIn(1, 4),
+            laneGrid = runCatching {
+                LaneGrid.valueOf(prefs.getString(K_LANE_GRID, d.laneGrid.name)!!)
+            }.getOrDefault(d.laneGrid),
+            laneHoldMs = prefs.getInt(K_LANE_HOLD, d.laneHoldMs).coerceIn(80, 800),
+            laneSynthesizeMissing = prefs.getBoolean(K_LANE_SYNTH, d.laneSynthesizeMissing),
         )
     }
 
@@ -106,6 +111,8 @@ class SettingsStore(context: Context) {
             .putBoolean(K_VOICE, c.voiceAlerts).putBoolean(K_ACCLOG, c.accuracyLog)
             .putString(K_LANE_SMOOTH, c.laneLineSmoothing.name).putString(K_GUIDE_SMOOTH, c.guideSmoothing.name)
             .putInt(K_LANE_EVERY, c.laneLineEveryNth)
+            .putString(K_LANE_GRID, c.laneGrid.name).putInt(K_LANE_HOLD, c.laneHoldMs)
+            .putBoolean(K_LANE_SYNTH, c.laneSynthesizeMissing)
             .apply()
     }
 
@@ -149,5 +156,8 @@ class SettingsStore(context: Context) {
         private const val K_LANE_SMOOTH = "lane_smooth"
         private const val K_GUIDE_SMOOTH = "guide_smooth"
         private const val K_LANE_EVERY = "lane_every"
+        private const val K_LANE_GRID = "lane_grid"
+        private const val K_LANE_HOLD = "lane_hold_ms"
+        private const val K_LANE_SYNTH = "lane_synth"
     }
 }

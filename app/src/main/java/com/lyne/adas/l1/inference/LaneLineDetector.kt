@@ -1,14 +1,20 @@
 package com.lyne.adas.l1.inference
 
 import android.graphics.Bitmap
+import com.lyne.adas.l1.config.AdasConfig
 
 /**
  * Thin Android adapter around [LaneLineCore]: copies the analysis bitmap's pixels into a reused buffer
  * and runs the pure detector. Cheap (a few ms on the 256 px frame), so it runs on the inference thread
  * with every object frame. Geometry hints may be set from any thread.
  */
-class LaneLineDetector {
-    private val core = LaneLineCore()
+class LaneLineDetector(config: AdasConfig) {
+    private val core = LaneLineCore(
+        gw = config.laneGrid.gw,
+        gh = config.laneGrid.gh,
+        holdMs = config.laneHoldMs.toFloat(),
+        synthesize = config.laneSynthesizeMissing,
+    )
     private var pixels = IntArray(0)
     private var lastNs = 0L
 

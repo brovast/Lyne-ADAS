@@ -152,14 +152,14 @@ measurable on budget phones. Details are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 A capability probe (RAM, cores, GPU, NNAPI and a CPU micro-benchmark) picks a tier in under 3 seconds:
 
-| | Tier A | Tier B | Tier C |
-|---|---|---|---|
-| Object model | YOLOv8n 320 | YOLOv8n 256 | YOLOv8n 256 |
-| Drivable area | Neural | Neural (async) | Classical |
-| Backend | NNAPI / GPU | NNAPI / GPU | XNNPACK CPU |
-| Pixel format | ARGB_8888 | ARGB_8888 | RGB_565 |
-| Speed signs | On | On | Off |
-| Target FPS | 30 | 15 | 8 |
+| | Tier S (狂暴) | Tier A | Tier B | Tier C |
+|---|---|---|---|---|
+| Object model | **YOLOv8s 640, letterboxed, per-class floors** | YOLOv8n 320 | YOLOv8n 256 | YOLOv8n 256 |
+| Drivable area | Neural | Neural | Neural (async) | Classical |
+| Backend | NNAPI / GPU | NNAPI / GPU | NNAPI / GPU | XNNPACK CPU |
+| Pixel format | ARGB_8888 | ARGB_8888 | ARGB_8888 | RGB_565 |
+| Speed signs | On | On | On | Off |
+| Target FPS | uncapped (asks for 60) | 30 | 15 | 8 |
 
 Thermal status and memory pressure stretch the cadence at runtime and recover once the phone cools. The alert logic
 is time-based, so warnings behave the same at 8 fps and at 30 fps.

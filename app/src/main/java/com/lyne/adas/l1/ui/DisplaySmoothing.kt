@@ -86,6 +86,8 @@ class LaneLineSmoother(
     private var rows = FloatArray(0)
     private var confEma = Float.NaN
     private var showing = false
+    private var synthLeft = false
+    private var synthRight = false
     private var lastNs = 0L
     private var lastSeenNs = 0L
 
@@ -107,6 +109,7 @@ class LaneLineSmoother(
         if (!showing) return fade(nowNs, dtMs)
 
         lastSeenNs = nowNs
+        synthLeft = lines.leftSynthetic; synthRight = lines.rightSynthetic
         if (rows.size != lines.rows.size) {
             rows = lines.rows.copyOf()
             left = lines.leftX.copyOf()
@@ -120,7 +123,7 @@ class LaneLineSmoother(
         return LaneLines(
             rows.copyOf(), left.copyOf(), right.copyOf(),
             lines.leftConf, lines.rightConf, confEma.coerceIn(0f, 1f), lines.offset,
-            lines.leftM, lines.rightM, lines.widthM, lines.curvature,
+            lines.leftM, lines.rightM, lines.widthM, lines.curvature, synthLeft, synthRight,
         )
     }
 
@@ -132,7 +135,7 @@ class LaneLineSmoother(
         return LaneLines(
             rows.copyOf(), left.copyOf(), right.copyOf(),
             0f, 0f, 0f, Float.NaN,
-            Float.NaN, Float.NaN, Float.NaN, 0f,
+            Float.NaN, Float.NaN, Float.NaN, 0f, synthLeft, synthRight,
         )
     }
 

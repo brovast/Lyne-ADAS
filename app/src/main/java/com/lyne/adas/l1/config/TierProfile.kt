@@ -12,6 +12,32 @@ enum class ThermalGuard { STANDARD, LENIENT }
 /** Bitmap config used for the downscaled detection frame. RGB565 halves memory bandwidth. */
 enum class PixelFormat { ARGB_8888, RGB_565 }
 
+/** Which object model a tier runs. Paths live in [AdasConfig]; the tier only declares the choice. */
+enum class ObjectModelChoice {
+    /** The bundled Indian-road model (YOLOv8n, small square input). */
+    TIER_DEFAULT,
+    /** The high-resolution COCO model: bigger backbone, 640 input, letterboxed (see [ObjectProfile]). */
+    HIGH_RES_COCO,
+}
+
+/**
+ * How one tier runs the object detector. Everything that changes recall is data here, so a tier can
+ * be switched between "fast and small" and "beast mode" without touching the detector code.
+ */
+data class ObjectProfile(
+    val modelChoice: ObjectModelChoice = ObjectModelChoice.TIER_DEFAULT,
+    /**
+     * Scale the frame into the square input preserving its aspect ratio (grey pads) instead of
+     * stretching it. Must match how the model was trained: YOLO is trained letterboxed, so a stretched
+     * frame systematically scores thin, tall targets (pedestrians, two-wheelers) lower.
+     */
+    val letterbox: Boolean = false,
+    /** Global confidence floor applied before the per-class ones. */
+    val confFloor: Float = 0.26f,
+    /** Per-class floors keyed by normalized model label ("person", "car"); unlisted = [confFloor]. */
+    val classThresholds: Map<String, Float> = emptyMap(),
+)
+
 /**
  * All per-tier tuning lives here as data so behaviour is declarative and runtime-tunable,
  * never scattered through the pipeline. Cadence values are "run every Nth frame"; 0 = disabled.
@@ -41,6 +67,8 @@ data class TierProfile(
     val thermalGuard: ThermalGuard = ThermalGuard.STANDARD,
     /** AE target frame rate to request from the camera; 0 = leave the device default (usually 30). */
     val cameraTargetFps: Int = 0,
+    /** Object detector configuration for this tier. */
+    val objectProfile: ObjectProfile = ObjectProfile(),
 ) {
     companion object {
         /**
@@ -69,6 +97,23 @@ data class TierProfile(
             inferenceQueueDepth = 3,
             thermalGuard = ThermalGuard.LENIENT,
             cameraTargetFps = 60, // ask the camera for 60 fps: the pipeline is otherwise capped at 30
+            // Beast mode is the tier that can afford a real detector: YOLOv8s at 640, letterboxed, with
+            // per-class floors. This is the Zyra-ADAS configuration that measured much better on the
+            // same roads; the smaller tiers keep the fast Indian-road model untouched.
+            objectProfile = ObjectProfile(
+                modelChoice = ObjectModelChoice.HIGH_RES_COCO,
+                letterbox = true,
+                confFloor = 0.25f,
+                classThresholds = mapOf(
+                    "person" to 0.25f,
+                    "bicycle" to 0.25f,
+                    "motorcycle" to 0.25f,
+                    "car" to 0.30f,
+                    "bus" to 0.30f,
+                    "truck" to 0.30f,
+                    "stop sign" to 0.40f,
+                ),
+            ),
         )
 
         val TIER_A = TierProfile(
