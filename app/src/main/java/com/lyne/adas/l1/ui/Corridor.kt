@@ -258,7 +258,7 @@ class Corridor(val rows: FloatArray, val left: FloatArray, val right: FloatArray
  * Frame-to-frame smoothing for the corridor so the shape glides instead of flickering between model
  * updates. Call [update] each draw with the newest corridor (or null) and the wall-clock time.
  */
-class CorridorSmoother(private val tauMs: Float = 170f, private val holdMs: Long = 700) {
+class CorridorSmoother(var tauMs: Float = 200f, private val holdMs: Long = 700) {
     private var left = FloatArray(Corridor.N) { Float.NaN }
     private var right = FloatArray(Corridor.N) { Float.NaN }
     private var rows = FloatArray(Corridor.N)

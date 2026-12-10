@@ -32,7 +32,9 @@ class InferenceScheduler(
     private val perf: PerfMonitor,
     private val onResult: (Perception) -> Unit,
     private val recycle: (CameraFrame) -> Unit,
+    laneLineEveryNth: Int = 1,
 ) {
+    private val laneEveryNth = laneLineEveryNth.coerceAtLeast(1)
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "lyne-inference").apply { priority = Thread.MAX_PRIORITY - 1 } }
     // Drivable-area segmentation is heavier; run it on its OWN thread so it never stalls object/sign.
     private val laneWorker = Executors.newSingleThreadExecutor { r -> Thread(r, "lyne-lane") }
@@ -163,9 +165,11 @@ class InferenceScheduler(
             perf.stage("object", System.nanoTime() - s0)
             lastBackend.set(objDet.backend)
 
-            // Painted lane lines: cheap, every object frame (LDW needs the rate more than segmentation does).
+            // Painted lane lines: cheap, so they normally run on every object frame (LDW needs the rate
+            // more than segmentation does); the user can halve or third the pass to save the work, and the
+            // HUD's time-constant smoother keeps the drawn line continuous across the gaps.
             val lines = detectors.lines
-            if (lines != null) {
+            if (lines != null && n % laneEveryNth == 0L) {
                 val s = System.nanoTime()
                 try { lastLines = lines.detect(frame.bitmap) } catch (t: Throwable) { Log.e(TAG, "lines failed", t) }
                 perf.stage("lines", System.nanoTime() - s)

@@ -57,6 +57,10 @@ data class AdasUiState(
     val cameraId: String? = null,
     /** Preferred inference backend (auto = measured winner, otherwise forced). */
     val backendChoice: com.lyne.adas.l1.config.BackendChoice = com.lyne.adas.l1.config.BackendChoice.AUTO,
+    /** Display-only smoothing for the painted lane lines (see SmoothingPreset). */
+    val laneSmoothing: com.lyne.adas.l1.config.SmoothingPreset = com.lyne.adas.l1.config.SmoothingPreset.STANDARD,
+    /** Display-only smoothing for the green drivable corridor. */
+    val guideSmoothing: com.lyne.adas.l1.config.SmoothingPreset = com.lyne.adas.l1.config.SmoothingPreset.STANDARD,
     /** Which constellations the 搜星 readout counts (GPS / 北斗 / all). */
     val constellation: com.lyne.adas.l1.config.ConstellationPref = com.lyne.adas.l1.config.ConstellationPref.ALL,
     /** Speed is held/dead-reckoned through a GPS outage, not a fresh GPS reading. */

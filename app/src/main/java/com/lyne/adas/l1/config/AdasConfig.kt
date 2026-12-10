@@ -77,6 +77,18 @@ data class AdasConfig(
     val emitRovixSidecar: Boolean = true,
     val dashcamEnabled: Boolean = false, // feature-flagged OFF by default
     val dashcamSeconds: Int = 12,
+
+    // --- HUD display smoothing (display-only; the fusion stage always sees the raw measurements) ---
+    /** Time constant for the painted lane lines, in ms (never a per-frame alpha: see [SmoothingPreset]). */
+    val laneLineSmoothing: SmoothingPreset = SmoothingPreset.STANDARD,
+    /** Time constant for the green drivable corridor. */
+    val guideSmoothing: SmoothingPreset = SmoothingPreset.STANDARD,
+    /**
+     * Run the painted-lane detector every Nth inference frame (1 = every frame).
+     * At 60 fps every 2nd frame halves that pass for one frame of extra latency; the display smoother
+     * keeps the drawn line continuous either way.
+     */
+    val laneLineEveryNth: Int = 2,
 ) {
     companion object {
         val DEFAULT = AdasConfig()

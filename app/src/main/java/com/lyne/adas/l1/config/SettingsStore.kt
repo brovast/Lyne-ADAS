@@ -84,6 +84,13 @@ class SettingsStore(context: Context) {
             dashcamEnabled = prefs.getBoolean(K_DASH, d.dashcamEnabled),
             voiceAlerts = prefs.getBoolean(K_VOICE, d.voiceAlerts),
             accuracyLog = prefs.getBoolean(K_ACCLOG, d.accuracyLog),
+            laneLineSmoothing = runCatching {
+                SmoothingPreset.valueOf(prefs.getString(K_LANE_SMOOTH, d.laneLineSmoothing.name)!!)
+            }.getOrDefault(d.laneLineSmoothing),
+            guideSmoothing = runCatching {
+                SmoothingPreset.valueOf(prefs.getString(K_GUIDE_SMOOTH, d.guideSmoothing.name)!!)
+            }.getOrDefault(d.guideSmoothing),
+            laneLineEveryNth = prefs.getInt(K_LANE_EVERY, d.laneLineEveryNth).coerceIn(1, 4),
         )
     }
 
@@ -97,6 +104,8 @@ class SettingsStore(context: Context) {
             .putBoolean(K_VIDEO, c.videoTestMode).putInt(K_VIDEO_SPD, c.videoTestSpeedKph).putBoolean(K_PERF, c.showPerfOverlay).putBoolean(K_KEEP_SCREEN, c.keepScreenOn)
             .putBoolean(K_ROVIX, c.emitRovixSidecar).putBoolean(K_DASH, c.dashcamEnabled)
             .putBoolean(K_VOICE, c.voiceAlerts).putBoolean(K_ACCLOG, c.accuracyLog)
+            .putString(K_LANE_SMOOTH, c.laneLineSmoothing.name).putString(K_GUIDE_SMOOTH, c.guideSmoothing.name)
+            .putInt(K_LANE_EVERY, c.laneLineEveryNth)
             .apply()
     }
 
@@ -137,5 +146,8 @@ class SettingsStore(context: Context) {
         private const val K_VIDEO_SPD = "video_test_kph"
         private const val K_VOICE = "voice"
         private const val K_ACCLOG = "acc_log"
+        private const val K_LANE_SMOOTH = "lane_smooth"
+        private const val K_GUIDE_SMOOTH = "guide_smooth"
+        private const val K_LANE_EVERY = "lane_every"
     }
 }

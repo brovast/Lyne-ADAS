@@ -74,7 +74,11 @@ fun HudScreen(
     Box(Modifier.fillMaxSize().background(p.background)) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 
-        HudOverlay(result = state.fusion, frameAspect = state.frameAspect, palette = p, modifier = Modifier.fillMaxSize(), showHorizon = state.showPerf)
+        HudOverlay(
+            result = state.fusion, frameAspect = state.frameAspect, palette = p,
+            modifier = Modifier.fillMaxSize(), showHorizon = state.showPerf,
+            laneSmoothing = state.laneSmoothing, guideSmoothing = state.guideSmoothing,
+        )
 
         // Tapping the road brings the controls back (they fade out so the view stays clear).
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { lastTouch = System.nanoTime() } })

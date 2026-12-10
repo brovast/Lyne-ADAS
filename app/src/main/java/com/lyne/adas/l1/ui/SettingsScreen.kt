@@ -63,6 +63,7 @@ import com.lyne.adas.l1.config.DeviceTier
 import com.lyne.adas.l1.config.LocationSource
 import com.lyne.adas.l1.config.SafetyDisclaimer
 import com.lyne.adas.l1.config.SensitivityPreset
+import com.lyne.adas.l1.config.SmoothingPreset
 import com.lyne.adas.l1.inference.LiteRtEngine
 import com.lyne.adas.l1.logging.CrashReporter
 import com.lyne.adas.l1.pipeline.AdasUiState
@@ -130,6 +131,44 @@ fun SettingsScreen(
                 ) {
                     DayNightMode.entries.forEach { m -> Chip(m.label(), state.dayNightMode == m) { onSetDayNight(m) } }
                 }
+                RowDivider()
+                ListRow("车道线平滑", config.laneLineSmoothing.blurb, Icons.Filled.Tune)
+                FlowRow(
+                    Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SmoothingPreset.entries.forEach { s ->
+                        Chip(s.label, config.laneLineSmoothing == s) { onApplyConfig(config.copy(laneLineSmoothing = s)) }
+                    }
+                }
+                RowDivider()
+                ListRow("引导线平滑", config.guideSmoothing.blurb, Icons.Filled.Speed)
+                FlowRow(
+                    Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SmoothingPreset.entries.forEach { s ->
+                        Chip(s.label, config.guideSmoothing == s) { onApplyConfig(config.copy(guideSmoothing = s)) }
+                    }
+                }
+                RowDivider()
+                ListRow("车道线检测频率", laneEveryBlurb(config.laneLineEveryNth), Icons.Filled.Memory)
+                FlowRow(
+                    Modifier.padding(start = 66.dp, end = 16.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(1, 2, 3).forEach { n ->
+                        Chip(if (n == 1) "每帧" else "每 $n 帧", config.laneLineEveryNth == n) {
+                            onApplyConfig(config.copy(laneLineEveryNth = n))
+                        }
+                    }
+                }
+                Text(
+                    "平滑只作用于画面：车道偏离与碰撞预警始终用检测器的原始测量，不会被滞后。" +
+                        "S 档不限速时画面跳动最明显，把这四项调稳即可；想看真实抖动就选“关”。",
+                    color = p.textDim, fontSize = 11.sp, lineHeight = 15.sp,
+                    modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                )
             }
 
             SectionLabel("主屏幕")
@@ -383,6 +422,12 @@ private fun SensitivityPreset.blurb() = when (this) {
     SensitivityPreset.CALM -> "误报最少：需要更多证据才播报"
     SensitivityPreset.NORMAL -> "日常驾驶的均衡节奏"
     SensitivityPreset.AGGRESSIVE -> "对较弱的证据也会响应：提示音会更频繁"
+}
+
+private fun laneEveryBlurb(n: Int) = when (n) {
+    1 -> "每帧：最跟手，占用的算力也最多"
+    2 -> "每 2 帧：省一份算力，画面仍然连续"
+    else -> "每 $n 帧：最省电，测量比画面落后约 ${n * 16} ms"
 }
 
 private fun DayNightMode.label() = when (this) {

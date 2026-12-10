@@ -24,9 +24,11 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
+import com.lyne.adas.l1.config.SmoothingPreset
 import com.lyne.adas.l1.fusion.FusionResult
 import com.lyne.adas.l1.fusion.LaneSource
 import com.lyne.adas.l1.fusion.Severity
+import com.lyne.adas.l1.inference.LaneLines
 import com.lyne.adas.l1.inference.ObjectClass
 import com.lyne.adas.l1.ui.theme.LynePalette
 import kotlin.math.abs
@@ -48,11 +50,18 @@ fun HudOverlay(
     palette: LynePalette,
     modifier: Modifier = Modifier,
     showHorizon: Boolean = false,
+    /** Display-only time constant for the painted lane lines (see [SmoothingPreset]). */
+    laneSmoothing: SmoothingPreset = SmoothingPreset.STANDARD,
+    /** Display-only time constant for the green drivable corridor. */
+    guideSmoothing: SmoothingPreset = SmoothingPreset.STANDARD,
 ) {
     val measurer = rememberTextMeasurer()
     val boxes = remember { BoxAnimator() }
     val corridorSmoother = remember { CorridorSmoother() }
-    val corridorCache = remember { arrayOfNulls<Any>(2) } // [frameId, Corridor?]
+    val laneSmoother = remember { LaneLineSmoother() }
+    val topFilter = remember { TopYFilter() }
+    // [mask identity, filtered top, Corridor?]: the shape only has to be rebuilt when one of those moves.
+    val corridorCache = remember { arrayOfNulls<Any>(3) }
     // Redraw clock for box/corridor interpolation, capped at ~30 Hz (the display runs at 60-120 Hz,
     // and redrawing at that rate cost more CPU than the detector). Read only in the draw phase,
     // so it invalidates this canvas and never recomposes the screen.
@@ -63,18 +72,31 @@ fun HudOverlay(
         val now = System.nanoTime()
         val map = fillCenterMapper(size.width, size.height, frameAspect)
 
-        // Corridor: rebuilt only when a new fusion result arrives, eased every frame.
-        if (result != null && corridorCache[0] != result.frameId) {
-            corridorCache[0] = result.frameId
-            corridorCache[1] = buildCorridor(result)
+        // Boxes first: the corridor's far end is cut at the lead vehicle, and cutting it at the eased box
+        // (not the raw detection) is what stops that edge from jumping on every frame.
+        val anims = boxes.update(result?.objects.orEmpty(), now)
+        val leadBottom = anims.firstOrNull { it.obj.isLead && it.alpha > 0.3f }?.b
+
+        // Corridor: the row grid comes from a filtered, quantized top row, so the per-row easing below
+        // always compares the same heights of road. Rebuild only when the mask or that top changed.
+        corridorSmoother.tauMs = guideSmoothing.guideTauMs
+        topFilter.tauMs = if (guideSmoothing.guideTauMs <= 0f) 0f else guideSmoothing.guideTauMs * 2f
+        if (result != null) {
+            val top = buildTop(result, leadBottom, topFilter, now)
+            if (corridorCache[0] !== result.lane || corridorCache[1] != top) {
+                corridorCache[0] = result.lane
+                corridorCache[1] = top
+                corridorCache[2] = buildCorridor(result, top)
+            }
         }
-        val corridor = corridorSmoother.update(corridorCache[1] as Corridor?, now)
+        val corridor = corridorSmoother.update(corridorCache[2] as Corridor?, now)
         if (result != null && corridor != null) drawCorridor(corridor, result, map, palette, corridorSmoother.alpha)
         if (result != null) {
-            drawLaneLines(result, map, palette)
+            laneSmoother.tauMs = laneSmoothing.laneTauMs
+            val lines = laneSmoother.update(result.laneLines, now)
+            if (lines != null) drawLaneLines(lines, result, map, palette, laneSmoother.alpha)
             if (showHorizon) drawHorizon(result, map, palette)
         }
-        val anims = boxes.update(result?.objects.orEmpty(), now)
         // Far/small first, lead last, so the important box is on top.
         val ordered = anims.sortedWith(compareBy({ it.obj.isLead }, { it.b - it.t }))
         for (a in ordered) if (result != null) drawObject(a, result, map, palette, measurer)
@@ -86,16 +108,21 @@ fun HudOverlay(
 
 private const val MIN_LANE_CONF = 0.40f
 
-private fun buildCorridor(r: FusionResult): Corridor? {
-    val lane = r.lane
-    if (lane.confidence < MIN_LANE_CONF) return null
-    // The IMU horizon bounds how far the road can reach; when it's implausible (odd mount, phone
-    // being handled) let the segmentation decide where the road ends.
+/**
+ * Where the green shape ends, before filtering. The IMU horizon bounds how far the road can reach
+ * (when it is implausible — odd mount, phone being handled — let the segmentation decide), and the
+ * lead vehicle cuts it off: the road beyond it isn't yours yet.
+ */
+private fun buildTop(r: FusionResult, leadBottom: Float?, filter: TopYFilter, nowNs: Long): Float {
     val hz = if (!r.horizonLeftY.isNaN() && !r.horizonRightY.isNaN()) (r.horizonLeftY + r.horizonRightY) / 2f else Float.NaN
     var top = if (hz.isNaN() || hz !in 0.15f..0.8f) 0.2f else hz + 0.015f
-    // Stop at the vehicle ahead: the road beyond it isn't "yours" yet.
-    val lead = r.objects.firstOrNull { it.isLead }
-    if (lead != null) top = maxOf(top, lead.box.bottom - 0.005f)
+    if (leadBottom != null) top = maxOf(top, leadBottom - 0.005f)
+    return filter.update(top, nowNs)
+}
+
+private fun buildCorridor(r: FusionResult, top: Float): Corridor? {
+    val lane = r.lane
+    if (lane.confidence < MIN_LANE_CONF) return null
     val mask = lane.mask
     return if (mask != null) Corridor.fromMask(mask, lane.maskW, lane.maskH, top)
     else {
@@ -149,10 +176,15 @@ private fun smoothThrough(path: Path, xs: FloatArray, ys: FloatArray, idx: IntPr
     path.lineTo(xs[last], ys[last])
 }
 
-/** Detected painted lane lines: thin white strokes fading with distance (only while confident). */
-private fun DrawScope.drawLaneLines(result: FusionResult, map: Mapper, p: LynePalette) {
-    val lines = result.laneLines
-    if (lines.confidence < LANE_LINE_MIN_CONF) return
+/**
+ * Detected painted lane lines: thin white strokes fading with distance.
+ *
+ * Coordinates come from [LaneLineSmoother] (display-only, time-constant based) and [vis] is its eased
+ * visibility, so the line glides and fades instead of blinking at the confidence threshold. The warning
+ * logic still reads the raw measurement.
+ */
+private fun DrawScope.drawLaneLines(lines: LaneLines, result: FusionResult, map: Mapper, p: LynePalette, vis: Float) {
+    if (vis < 0.02f) return
     val sev = if (result.laneSource == LaneSource.LINES) result.ldw else Severity.NONE
     val color = when (sev) { Severity.CRITICAL -> p.critical; Severity.CAUTION -> p.caution; else -> Color.White }
     for (xs in arrayOf(lines.leftX, lines.rightX)) {
@@ -166,12 +198,10 @@ private fun DrawScope.drawLaneLines(result: FusionResult, map: Mapper, p: LynePa
             top = minOf(top, py); bot = maxOf(bot, py)
         }
         if (!started || bot - top < 4f) continue
-        val brush = Brush.verticalGradient(0f to color.copy(alpha = 0f), 1f to color.copy(alpha = if (sev == Severity.NONE) 0.7f else 0.95f), startY = top, endY = bot)
+        val brush = Brush.verticalGradient(0f to color.copy(alpha = 0f), 1f to color.copy(alpha = (if (sev == Severity.NONE) 0.7f else 0.95f) * vis), startY = top, endY = bot)
         drawPath(path, brush, style = Stroke((if (sev == Severity.NONE) 2.5f else 4f) * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
-
-private const val LANE_LINE_MIN_CONF = 0.40f
 
 /** Vertical band (fraction of height) and width of the side gauges, which tags must avoid. */
 private const val GAUGE_BAND_TOP = 0.18f

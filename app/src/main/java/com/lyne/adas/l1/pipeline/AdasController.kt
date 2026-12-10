@@ -110,6 +110,9 @@ class AdasController(
     private val rangeCheck = com.lyne.adas.l1.logging.RangeCheck(context)
     private var lastUiPushMs = 0L
     private var lastDiagMs = 0L
+    // Lane-line display jitter (mean |dx| per row between results), for before/after on the road.
+    private var lastLaneX: FloatArray? = null
+    private var laneJitter = Float.NaN
     private var startedMs = 0L
     private val diagEvents = StringBuilder()
     private val leadSampler = com.lyne.adas.l1.inference.BitmapLeadSampler()
@@ -152,6 +155,8 @@ class AdasController(
             locationSource = settings.locationSource,
             constellation = settings.constellation,
             backendChoice = settings.backendChoice,
+            laneSmoothing = config.laneLineSmoothing,
+            guideSmoothing = config.guideSmoothing,
         )
         if (location.hasPermission()) { location.start(settings.locationSource); gnss.start() }
         if (motion.available) { motion.speedEstimator = location.estimator; motion.start() }
@@ -201,6 +206,7 @@ class AdasController(
             perf = perf,
             onResult = ::onPerception,
             recycle = { frame -> pl.release(frame.bitmap) },
+            laneLineEveryNth = config.laneLineEveryNth,
         )
         scheduler = sch
         analyzer = FrameAnalyzer(pl, sch, perf, ::onFrameStats)
@@ -244,6 +250,7 @@ class AdasController(
         alerts.onResult(result, nowMs, speed * 3.6f)
         accuracyLog?.record(nowMs, raw) // raw measurements, before any warning suppression
         for (e in result.events) diagEvents.append(e.type.name).append(':').append(e.severity.name.take(4)).append(' ')
+        updateLaneJitter(result.laneLines)
         if (nowMs - lastDiagMs >= 1000L) { lastDiagMs = nowMs; logDiag(result, speed); diagEvents.setLength(0); pushDeviceHints() }
         val rcChanged = rangeCheck.onResult(result, nowMs)
         session?.tick(nowMs, location.speedMps, location.latitude, location.longitude, result.events)
@@ -312,6 +319,26 @@ class AdasController(
         if (hints != cur.deviceHints || snap != cur.gnss) _state.value = cur.copy(deviceHints = hints, gnss = snap)
     }
 
+    /**
+     * Track how far the painted lane lines move between results (mean |dx| over the rows). It is the
+     * number the display smoother is supposed to shrink: compare it with smoothing off and on.
+     */
+    private fun updateLaneJitter(ll: com.lyne.adas.l1.inference.LaneLines) {
+        val prev = lastLaneX
+        if (prev == null || prev.size != ll.leftX.size) { lastLaneX = ll.leftX.copyOf(); return }
+        var sum = 0f; var n = 0
+        for (i in ll.leftX.indices) {
+            val a = prev[i]; val b = ll.leftX[i]
+            if (a.isNaN() || b.isNaN()) continue
+            sum += kotlin.math.abs(b - a); n++
+        }
+        if (n > 0) {
+            val d = sum / n
+            laneJitter = if (laneJitter.isNaN()) d else laneJitter + 0.15f * (d - laneJitter)
+        }
+        lastLaneX = ll.leftX.copyOf()
+    }
+
     /** 1 Hz pipeline summary for bench/road testing: `adb logcat | grep Lyne/Diag`. */
     private fun logDiag(r: com.lyne.adas.l1.fusion.FusionResult, speedMps: Float) {
         val objs = r.objects.joinToString(" ") { o ->
@@ -320,7 +347,7 @@ class AdasController(
         }
         val ps = perf.snapshot()
         val ll = r.laneLines
-        Log.i("Diag", "fps=%.1f th=%s deg=%s v=%s%s raw=%d trk=%d lead=%s±%s cl=%s ttc=%s fcw=%s vru=%s hw=%s ldw=%s lane=%s(lines %.2f %s/%s off=%s) top=%s ev=%s | %s".format(
+        Log.i("Diag", "fps=%.1f th=%s deg=%s v=%s%s raw=%d trk=%d lead=%s±%s cl=%s ttc=%s fcw=%s vru=%s hw=%s ldw=%s lane=%s(lines %.2f %s/%s off=%s jit=%.4f) top=%s ev=%s | %s".format(
             ps.fps, ps.thermal, ps.degradeLabel, if (speedMps.isNaN()) "NaN" else "%.0f".format(speedMps * 3.6f),
             if (!config.videoTestMode && location.speedEstimated) "~" else "",
             r.detections.size, r.objects.size,
@@ -329,6 +356,7 @@ class AdasController(
             r.fcw, r.vru, r.headway, r.ldw,
             r.laneSource.name, ll.confidence, if (ll.hasLeft) "%.1f".format(ll.leftM) else "-",
             if (ll.hasRight) "%.1f".format(ll.rightM) else "-", r.laneOffset?.let { "%.2f".format(it) } ?: "-",
+            if (laneJitter.isNaN()) "-" else "%.4f".format(laneJitter),
             (r.topMessage ?: "-") + (if (r.leadBraking) " [BRK]" else ""),
             diagEvents.toString().trim().ifEmpty { "-" }, objs) + " | " + gpsDiag() + " | " + perfDiag())
     }

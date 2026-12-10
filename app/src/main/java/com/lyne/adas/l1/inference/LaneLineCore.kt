@@ -1,6 +1,7 @@
 package com.lyne.adas.l1.inference
 
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -68,7 +69,9 @@ class LaneLineCore(
     private val trValid = BooleanArray(2)
     private val trXb = FloatArray(2)
     private val trS = FloatArray(2)
-    private val miss = IntArray(2)
+    /** Per-side time since the last accepted measurement (ms) and the interval of this frame. */
+    private val missMs = FloatArray(2)
+    private var dtMs = DEFAULT_DT_MS
     private val hits = IntArray(2)
     private val sideConf = FloatArray(2)
     private val measXb = FloatArray(2)
@@ -85,14 +88,20 @@ class LaneLineCore(
     }
 
     fun reset() {
-        for (s in 0..1) { trValid[s] = false; miss[s] = 99; hits[s] = 0; sideConf[s] = 0f }
+        for (s in 0..1) { trValid[s] = false; missMs[s] = 1e4f; hits[s] = 0; sideConf[s] = 0f }
         widthMem = Float.NaN
     }
 
     init { reset() }
 
-    /** @param argb packed 0xAARRGGBB pixels, row-major, [w]x[h] (Bitmap.getPixels layout). */
-    fun detect(argb: IntArray, w: Int, h: Int): LaneLines {
+    /**
+     * @param argb packed 0xAARRGGBB pixels, row-major, [w]x[h] (Bitmap.getPixels layout).
+     * @param dtMs wall-clock interval since the previous frame. Every tracking constant below is a time
+     *   constant, so the filter behaves the same at 8 fps and at the 狂暴 tier's uncapped 60 fps; the
+     *   default reproduces the historical 30 fps tuning exactly.
+     */
+    fun detect(argb: IntArray, w: Int, h: Int, dtMs: Float = DEFAULT_DT_MS): LaneLines {
+        this.dtMs = if (dtMs.isFinite() && dtMs > 1f) dtMs.coerceIn(4f, 200f) else DEFAULT_DT_MS
         val hz = horizonY
         val y0 = hz + TOP_MARGIN
         if (w < 16 || h < 16 || y0 > yBottom - 0.12f) { decayAll(); return output(hz, y0) }
@@ -291,23 +300,24 @@ class LaneLineCore(
         for (side in 0..1) {
             var q = 0f
             if (measOk[side]) {
-                val stale = !trValid[side] || miss[side] > STALE_FRAMES
+                val stale = !trValid[side] || missMs[side] > STALE_MS
                 if (stale) {
                     trXb[side] = measXb[side]; trS[side] = measS[side]; trValid[side] = true
-                    miss[side] = 0; hits[side] = 1; q = measQ[side]
+                    missMs[side] = 0f; hits[side] = 1; q = measQ[side]
                 } else if (abs(measXb[side] - trXb[side]) < GATE_XB && abs(measS[side] - trS[side]) < GATE_S) {
-                    trXb[side] += TRACK_ALPHA * (measXb[side] - trXb[side])
-                    trS[side] += TRACK_ALPHA * (measS[side] - trS[side])
-                    miss[side] = 0; hits[side]++; q = measQ[side]
+                    val a = alphaOf(TRACK_TAU_MS)
+                    trXb[side] += a * (measXb[side] - trXb[side])
+                    trS[side] += a * (measS[side] - trS[side])
+                    missMs[side] = 0f; hits[side]++; q = measQ[side]
                 } else {
-                    miss[side]++
+                    missMs[side] += dtMs
                 }
             } else {
-                miss[side]++
+                missMs[side] += dtMs
             }
-            if (miss[side] > DROP_FRAMES) { trValid[side] = false; hits[side] = 0 }
+            if (missMs[side] > DROP_MS) { trValid[side] = false; hits[side] = 0 }
             if (hits[side] < MIN_HITS) q = 0f
-            sideConf[side] += CONF_ALPHA * (q - sideConf[side])
+            sideConf[side] += alphaOf(CONF_TAU_MS) * (q - sideConf[side])
         }
     }
 
@@ -318,11 +328,14 @@ class LaneLineCore(
 
     private fun decayAll() {
         for (side in 0..1) {
-            miss[side]++
-            if (miss[side] > DROP_FRAMES) { trValid[side] = false; hits[side] = 0 }
-            sideConf[side] += CONF_ALPHA * (0f - sideConf[side])
+            missMs[side] += dtMs
+            if (missMs[side] > DROP_MS) { trValid[side] = false; hits[side] = 0 }
+            sideConf[side] += alphaOf(CONF_TAU_MS) * (0f - sideConf[side])
         }
     }
+
+    /** 0..1 filter gain for a time constant at this frame's interval. */
+    private fun alphaOf(tauMs: Float): Float = 1f - exp(-dtMs / tauMs)
 
     // ---------------------------------------------------------------- output
     private fun output(hz: Float, y0: Float): LaneLines {
@@ -395,11 +408,16 @@ class LaneLineCore(
         private const val FULL_ROWS = 0.45f
         private const val GATE_XB = 0.12f
         private const val GATE_S = 0.6f
-        private const val TRACK_ALPHA = 0.5f
-        private const val STALE_FRAMES = 4
-        private const val DROP_FRAMES = 6
+
+        // Tracking constants are time constants, not per-frame alphas: at the 30 fps cadence the numbers
+        // they replace (alpha 0.5, 4 stale frames, alpha 0.25 for confidence) came out of these, and at
+        // 60 fps the tracking now keeps the same wall-clock behaviour instead of reacting twice as fast.
+        const val DEFAULT_DT_MS = 33f
+        private const val TRACK_TAU_MS = 48f
+        private const val CONF_TAU_MS = 115f
+        private const val STALE_MS = 133f
+        private const val DROP_MS = 200f
         private const val MIN_HITS = 4
-        private const val CONF_ALPHA = 0.25f
         private const val OUT_ROWS = 12
     }
 }
