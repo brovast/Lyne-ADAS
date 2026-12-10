@@ -33,8 +33,10 @@ android {
         applicationId = "com.lyne.adas.l1"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "2.3.1"
+        // Launcher edition: its own release line, starting at 1.0.0. The versionCode stays above the
+        // main line's (6) so this still installs over an existing build of the same package.
+        versionCode = 7
+        versionName = "1.0.0"
 
         vectorDrawables { useSupportLibrary = true }
     }
