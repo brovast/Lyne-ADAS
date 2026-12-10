@@ -95,7 +95,12 @@ class LaneLineSmoother(
         lastNs = nowNs
         if (lines == null) return fade(nowNs, dtMs)
 
-        if (confEma.isNaN()) confEma = lines.confidence else confEma += (lines.confidence - confEma) * ease(dtMs, 120f)
+        // A blank frame (LaneLines.NONE) is "no data", not a confident zero: folding it into the
+        // confidence filter would add a few hundred ms of re-acquisition lag after every dip, so it
+        // goes down the hold-then-fade path instead.
+        if (lines.confidence <= 0f) return fade(nowNs, dtMs)
+        if (confEma.isNaN()) confEma = lines.confidence
+        else confEma += (lines.confidence - confEma) * ease(dtMs, 120f)
         // Hysteresis on the smoothed confidence: enter high, leave low, so the 0.40 boundary cannot flicker.
         if (!showing && confEma >= enterConf) showing = true
         else if (showing && confEma < exitConf) showing = false
