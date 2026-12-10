@@ -39,6 +39,7 @@ import com.lyne.adas.l1.perf.DeviceGuidance
 import com.lyne.adas.l1.perf.DeviceHint
 import com.lyne.adas.l1.perf.PerfMonitor
 import com.lyne.adas.l1.perf.ThermalManager
+import com.lyne.adas.l1.perf.ResolvedTier
 import com.lyne.adas.l1.perf.TierSelector
 import com.lyne.adas.l1.recording.RingBufferRecorder
 import com.lyne.adas.l1.sensors.GnssMonitor
@@ -88,12 +89,25 @@ class AdasController(
     private val eventRing = ArrayDeque<AdasEvent>()
     private var recentSnapshot: List<AdasEvent> = emptyList()
 
-    private var detectors: DetectorSet? = null
-    private var scheduler: InferenceScheduler? = null
-    private var pool: ImageBuffers? = null
-    private var analyzer: FrameAnalyzer? = null
-    private var fusion: FusionEngine? = null
-    private var recorder: RingBufferRecorder? = null
+    // Written on the pipeline thread, read on the main/analyzer threads.
+    @Volatile private var detectors: DetectorSet? = null
+    @Volatile private var scheduler: InferenceScheduler? = null
+    @Volatile private var pool: ImageBuffers? = null
+    @Volatile private var analyzer: FrameAnalyzer? = null
+    @Volatile private var fusion: FusionEngine? = null
+    @Volatile private var recorder: RingBufferRecorder? = null
+
+    /**
+     * Pipeline transitions run here. Building a detector means mmap + delegate probing and, on the GPU
+     * delegate, an OpenCL kernel compile (libllvm-qcom) that took seconds for the S tier's 640 model.
+     * Running that on the main thread is what ANR'd the app the moment a tier switch was tapped.
+     */
+    private val pipelineExec = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "lyne-pipeline")
+    }
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    /** Bumped on every start/stop so a build that finishes after a teardown is discarded, not leaked. */
+    @Volatile private var pipelineGen = 0
     private var rovix: com.lyne.adas.l1.logging.RovixEventWriter? = null
 
     private var previewView: PreviewView? = null
@@ -128,7 +142,13 @@ class AdasController(
         if (started) return
         started = true
         previewView = preview
+        val gen = ++pipelineGen
+        pipelineExec.execute { startPipeline(gen) }
+    }
 
+    /** Off the main thread: resolve the tier and build the models (the seconds-long part). */
+    private fun startPipeline(gen: Int) {
+        if (pipelineGen != gen) return
         val resolved = tierSelector.resolve()
         val profile = resolved.profile
         perf.tierName = resolved.tier.name
@@ -149,6 +169,22 @@ class AdasController(
 
         buildPipeline()
 
+        if (pipelineGen != gen) {
+            // Stopped or superseded while building: drop what was just created instead of leaking it.
+            runCatching { scheduler?.close() }
+            scheduler = null; analyzer = null; pool = null; detectors = null; fusion = null
+            return
+        }
+        mainHandler.post { if (pipelineGen == gen) onPipelineBuilt(resolved) }
+    }
+
+    /** Main thread: sensors, the camera bind (CameraX requires it) and the first state push. */
+    private fun onPipelineBuilt(resolved: ResolvedTier) {
+        val an = analyzer
+        if (an == null) {
+            _state.value = _state.value.copy(error = "推理管线构建失败", cameraReady = false)
+            return
+        }
         session = DriveSession(System.currentTimeMillis())
 
         _state.value = _state.value.copy(
@@ -168,22 +204,26 @@ class AdasController(
             pushDeviceHints()
         }
 
-        val target = analysisTargetFor(profile.inputResolution)
+        val target = analysisTargetFor(resolved.profile.inputResolution)
         camera.start(
-            previewView = preview,
-            analyzer = analyzer!!,
+            previewView = previewView,
+            analyzer = an,
             analysisTarget = target,
             videoCapture = recorder?.buildUseCase(),
             onReady = { pushBase(resolved.tier, resolved.probeSummary()) },
             onError = { t -> _state.value = _state.value.copy(error = t.message ?: "摄像头出错", cameraReady = false) },
             onDashcamBound = { ok -> if (ok) recorder?.onBound() else recorder?.onBindFailed() },
             cameraId = settings.cameraId,
-            targetFps = profile.cameraTargetFps,
+            targetFps = resolved.profile.cameraTargetFps,
         )
         _state.value = _state.value.copy(cameraId = settings.cameraId)
         camera.availableCameras { list -> _state.value = _state.value.copy(cameras = list) }
         pushBase(resolved.tier, resolved.probeSummary())
-        Log.i(TAG, "started tier=${resolved.tier} obj=${detectors?.obj?.name} lane=${detectors?.lane?.name} sign=${detectors?.sign?.name}")
+        Log.i(
+            TAG,
+            "started tier=${resolved.tier} obj=${detectors?.obj?.name} lane=${detectors?.lane?.name} " +
+                "sign=${detectors?.sign?.name} laneSeg=${detectors?.laneSeg?.name ?: "none"}",
+        )
     }
 
     private fun buildPipeline() {
@@ -457,9 +497,22 @@ class AdasController(
     }
 
     fun applyConfig(newConfig: AdasConfig) {
+        val before = config
         config = newConfig
         settings.saveConfig(newConfig)
-        restart()
+        _state.value = _state.value.copy(
+            laneSmoothing = newConfig.laneLineSmoothing,
+            guideSmoothing = newConfig.guideSmoothing,
+            guideHalfLane = newConfig.guideHalfLane,
+        )
+        // Display-only knobs are read straight from the state by the HUD. Rebuilding the pipeline for them
+        // meant re-loading models (and re-compiling GPU kernels) on every slider drag.
+        val displayOnly = before.copy(
+            laneLineSmoothing = newConfig.laneLineSmoothing,
+            guideSmoothing = newConfig.guideSmoothing,
+            guideHalfLane = newConfig.guideHalfLane,
+        ) == newConfig
+        if (!displayOnly) restart()
     }
 
     fun setSensitivity(preset: SensitivityPreset) {
@@ -651,6 +704,7 @@ class AdasController(
     fun stop() {
         if (!started) return
         started = false
+        pipelineGen++ // a build in flight is now stale and will discard itself
         // Persist the finished drive for trip history.
         session?.let { s -> if (s.hasData) runCatching { tripStore.save(s.toTrip(System.currentTimeMillis())) } }
         session = null
@@ -666,10 +720,15 @@ class AdasController(
         gnss.stop()
         motion.stop()
         light.stop()
-        scheduler?.close()
-        analyzer?.recycle()
-        pool?.recycleAll()
+        // Closing interpreters releases delegates (GPU kernel teardown). Keep it on the pipeline thread so
+        // it can never race an in-flight build, and off the main thread so it cannot ANR either.
+        val sch = scheduler; val an = analyzer; val pl = pool
         scheduler = null; analyzer = null; pool = null; detectors = null; fusion = null
+        pipelineExec.execute {
+            runCatching { sch?.close() }
+            runCatching { an?.recycle() }
+            runCatching { pl?.recycleAll() }
+        }
     }
 
     /** Past drives, newest first, for the trip-history screen. */
