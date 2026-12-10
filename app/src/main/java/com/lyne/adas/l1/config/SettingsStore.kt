@@ -97,6 +97,9 @@ class SettingsStore(context: Context) {
             laneHoldMs = prefs.getInt(K_LANE_HOLD, d.laneHoldMs).coerceIn(80, 800),
             laneSynthesizeMissing = prefs.getBoolean(K_LANE_SYNTH, d.laneSynthesizeMissing),
             guideHalfLane = prefs.getFloat(K_GUIDE_HALF, d.guideHalfLane).coerceIn(0.12f, 0.5f),
+            compassEnabled = prefs.getBoolean(K_COMPASS, d.compassEnabled),
+            environmentEnabled = prefs.getBoolean(K_ENV, d.environmentEnabled),
+            slopeEnabled = prefs.getBoolean(K_SLOPE, d.slopeEnabled),
         )
     }
 
@@ -115,6 +118,8 @@ class SettingsStore(context: Context) {
             .putString(K_LANE_GRID, c.laneGrid.name).putInt(K_LANE_HOLD, c.laneHoldMs)
             .putBoolean(K_LANE_SYNTH, c.laneSynthesizeMissing)
             .putFloat(K_GUIDE_HALF, c.guideHalfLane)
+            .putBoolean(K_COMPASS, c.compassEnabled).putBoolean(K_ENV, c.environmentEnabled)
+            .putBoolean(K_SLOPE, c.slopeEnabled)
             .apply()
     }
 
@@ -162,5 +167,8 @@ class SettingsStore(context: Context) {
         private const val K_LANE_HOLD = "lane_hold_ms"
         private const val K_LANE_SYNTH = "lane_synth"
         private const val K_GUIDE_HALF = "guide_half"
+        private const val K_COMPASS = "compass_on"
+        private const val K_ENV = "env_on"
+        private const val K_SLOPE = "slope_on"
     }
 }

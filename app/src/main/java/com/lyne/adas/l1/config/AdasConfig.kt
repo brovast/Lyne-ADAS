@@ -110,6 +110,14 @@ data class AdasConfig(
      */
     val guideHalfLane: Float = 0.34f,
 
+    // --- Top-of-screen readout (all optional; they read sensors only, never the pipeline) ---
+    /** Compass ribbon showing the camera's heading. */
+    val compassEnabled: Boolean = true,
+    /** Altitude and barometric pressure under the compass (needs the phone's barometer). */
+    val environmentEnabled: Boolean = true,
+    /** Road grade in degrees under the compass, from the IMU. */
+    val slopeEnabled: Boolean = true,
+
     // --- HUD display smoothing (display-only; the fusion stage always sees the raw measurements) ---
     /** Time constant for the painted lane lines, in ms (never a per-frame alpha: see [SmoothingPreset]). */
     val laneLineSmoothing: SmoothingPreset = SmoothingPreset.STANDARD,

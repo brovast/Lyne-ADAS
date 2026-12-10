@@ -37,6 +37,16 @@ class MotionProvider(private val context: Context) : SensorEventListener {
     /** Latest GPS longitudinal acceleration (m/s^2), fed by the controller; NaN if unknown. */
     @Volatile var longAccel: Float = Float.NaN
 
+    /**
+     * Road grade in degrees (+ = climbing), from the live gravity pitch minus the calibrated mount pitch.
+     * The mount estimator keeps following the pitch on a long constant climb, so this reads the *change*
+     * since the mount was learned — which is exactly what a slope readout is for (a short hill), and it
+     * goes to zero on a motorway that simply keeps climbing.
+     */
+    @Volatile var slopeDeg: Float = Float.NaN
+        private set
+    private var slopeEma = Float.NaN
+
     /** Receives forward (travel-direction) acceleration for dead-reckoning speed through GPS outages. */
     @Volatile var speedEstimator: SpeedEstimator? = null
 
@@ -117,6 +127,17 @@ class MotionProvider(private val context: Context) : SensorEventListener {
         val scale = if (!mag.isNaN() && mag > 1f) 9.81f / sqrt(right * right + up * up + gz * gz).coerceAtLeast(1f) else 1f
         val quietMagOk = mag.isNaN() || kotlin.math.abs(mag - 9.81f) < 0.6f
         mount.update(right * scale, up * scale, gz * scale, if (quietMagOk) gyroMag else 9f, longAccel, dt)
+
+        val baseline = mount.pitchRad
+        if (!baseline.isNaN() && dt > 0f) {
+            val pitchNow = kotlin.math.atan2(gz, up)
+            val deg = Math.toDegrees((pitchNow - baseline).toDouble()).toFloat()
+            // Only meaningful once the mount estimate has settled; before that it is just noise.
+            slopeEma = if (slopeEma.isNaN() || mount.convergence < 0.2f) deg
+            else slopeEma + (1f - kotlin.math.exp(-dt / SLOPE_TAU_S)) * (deg - slopeEma)
+            // Before the mount estimate settles this is just gravity noise; show nothing instead.
+            if (mount.convergence >= 0.2f) slopeDeg = slopeEma
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -127,5 +148,9 @@ class MotionProvider(private val context: Context) : SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    companion object { private const val TAG = "MotionProvider" }
+    companion object {
+        private const val TAG = "MotionProvider"
+        /** Easing of the slope readout, seconds. */
+        private const val SLOPE_TAU_S = 0.8f
+    }
 }

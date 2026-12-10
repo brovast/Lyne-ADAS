@@ -63,6 +63,18 @@ data class AdasUiState(
     val guideSmoothing: com.lyne.adas.l1.config.SmoothingPreset = com.lyne.adas.l1.config.SmoothingPreset.STANDARD,
     /** Half-lane width of the green guide at the frame bottom (fraction of the image width). */
     val guideHalfLane: Float = 0.34f,
+    // --- Top readout: compass / altitude + pressure / slope ---
+    /** Camera heading in degrees [0,360), 0 = north; NaN until the compass has a fix. */
+    val headingDeg: Float = Float.NaN,
+    val headingValid: Boolean = false,
+    val pressureHpa: Float = Float.NaN,
+    /** Pressure altitude in metres (barometer against standard sea-level pressure). */
+    val altitudeM: Float = Float.NaN,
+    /** Road grade in degrees, + = climbing. */
+    val slopeDeg: Float = Float.NaN,
+    val showCompass: Boolean = true,
+    val showEnvironment: Boolean = true,
+    val showSlope: Boolean = true,
     /** Which constellations the 搜星 readout counts (GPS / 北斗 / all). */
     val constellation: com.lyne.adas.l1.config.ConstellationPref = com.lyne.adas.l1.config.ConstellationPref.ALL,
     /** Speed is held/dead-reckoned through a GPS outage, not a fresh GPS reading. */

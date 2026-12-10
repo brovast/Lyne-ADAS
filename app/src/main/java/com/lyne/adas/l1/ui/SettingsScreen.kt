@@ -213,6 +213,27 @@ fun SettingsScreen(
                 )
             }
 
+            SectionLabel("顶部仪表")
+            SurfaceCard {
+                SwitchRow(
+                    "指南针刻度",
+                    "屏幕顶部显示朝向刻度带：方向取手机罗盘，指向摄像头（也就是车头）方向",
+                    config.compassEnabled, Icons.Filled.GpsFixed,
+                ) { onApplyConfig(config.copy(compassEnabled = it)) }
+                RowDivider()
+                SwitchRow(
+                    "海拔与气压",
+                    "指南针下方显示气压高度与大气压；没有气压计的手机会自动不显示",
+                    config.environmentEnabled, Icons.Filled.Speed,
+                ) { onApplyConfig(config.copy(environmentEnabled = it)) }
+                RowDivider()
+                SwitchRow(
+                    "坡度",
+                    "显示道路坡度，上坡为正；由 IMU 俯仰变化估算，持续很久的长坡会逐渐归零",
+                    config.slopeEnabled, Icons.Filled.Straighten,
+                ) { onApplyConfig(config.copy(slopeEnabled = it)) }
+            }
+
             SectionLabel("主屏幕")
             SurfaceCard {
                 SwitchRow(

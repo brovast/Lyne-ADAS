@@ -77,6 +77,7 @@ class AdasController(
     private val gnss = GnssMonitor(context)
     private val motion = MotionProvider(context)
     private val light = LightSensor(context)
+    private val env = com.lyne.adas.l1.sensors.EnvironmentSensors(context)
     private val alerts = AlertManager(context)
     private val camera = CameraController(context, lifecycleOwner)
 
@@ -198,6 +199,7 @@ class AdasController(
         if (location.hasPermission()) { location.start(settings.locationSource); gnss.start() }
         if (motion.available) { motion.speedEstimator = location.estimator; motion.start() }
         light.start { night -> nightAuto = night; pushNight() }
+        if (config.compassEnabled || config.environmentEnabled) env.start()
         thermal.start { status, label ->
             scheduler?.setThermalStatus(status)
             perf.thermal = label
@@ -322,6 +324,14 @@ class AdasController(
             rangeCheck = rangeCheck.state,
             cameraHealth = health,
             speedEstimated = speedEstimated,
+            headingDeg = if (config.compassEnabled) env.headingDeg else Float.NaN,
+            headingValid = env.headingValid,
+            pressureHpa = if (config.environmentEnabled) env.pressureHpa else Float.NaN,
+            altitudeM = if (config.environmentEnabled) env.baroAltitudeM else Float.NaN,
+            slopeDeg = if (config.slopeEnabled) motion.slopeDeg else Float.NaN,
+            showCompass = config.compassEnabled,
+            showEnvironment = config.environmentEnabled,
+            showSlope = config.slopeEnabled,
         )
     }
 
@@ -504,13 +514,22 @@ class AdasController(
             laneSmoothing = newConfig.laneLineSmoothing,
             guideSmoothing = newConfig.guideSmoothing,
             guideHalfLane = newConfig.guideHalfLane,
+            showCompass = newConfig.compassEnabled,
+            showEnvironment = newConfig.environmentEnabled,
+            showSlope = newConfig.slopeEnabled,
         )
+        if (started) {
+            if (newConfig.compassEnabled || newConfig.environmentEnabled) env.start() else env.stop()
+        }
         // Display-only knobs are read straight from the state by the HUD. Rebuilding the pipeline for them
         // meant re-loading models (and re-compiling GPU kernels) on every slider drag.
         val displayOnly = before.copy(
             laneLineSmoothing = newConfig.laneLineSmoothing,
             guideSmoothing = newConfig.guideSmoothing,
             guideHalfLane = newConfig.guideHalfLane,
+            compassEnabled = newConfig.compassEnabled,
+            environmentEnabled = newConfig.environmentEnabled,
+            slopeEnabled = newConfig.slopeEnabled,
         ) == newConfig
         if (!displayOnly) restart()
     }
@@ -720,6 +739,7 @@ class AdasController(
         gnss.stop()
         motion.stop()
         light.stop()
+        env.stop()
         // Closing interpreters releases delegates (GPU kernel teardown). Keep it on the pipeline thread so
         // it can never race an in-flight build, and off the main thread so it cannot ANR either.
         val sch = scheduler; val an = analyzer; val pl = pool

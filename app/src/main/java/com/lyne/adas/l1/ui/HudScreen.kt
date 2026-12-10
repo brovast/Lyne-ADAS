@@ -122,6 +122,18 @@ fun HudScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            // Heading scale at the very top, then the environment readout; the alert banner sits below so
+            // the compass never covers it.
+            if (state.showCompass) CompassRibbon(state.headingDeg)
+            if (state.showEnvironment || state.showSlope) {
+                EnvReadout(
+                    altitudeM = state.altitudeM,
+                    pressureHpa = state.pressureHpa,
+                    slopeDeg = state.slopeDeg,
+                    showEnvironment = state.showEnvironment,
+                    showSlope = state.showSlope,
+                )
+            }
             if (top != Severity.NONE && msg != null) {
                 Row(
                     Modifier.background(bannerColor, RoundedCornerShape(14.dp)).padding(horizontal = 20.dp, vertical = 8.dp),
